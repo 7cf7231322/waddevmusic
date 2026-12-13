@@ -1667,6 +1667,15 @@
     "error": "Impossible de charger l'album",
     "no_number": "Numéro absent des tags : rang dans l'ordre des fichiers"
   },
+  "display_menu": {
+    "more": "Options d'affichage",
+    "display": "Affichage",
+    "density": "Densité de la liste",
+    "compact": "Compacte",
+    "standard": "Standard",
+    "airy": "Aérée",
+    "covers_hint": "Pochette à côté de chaque titre"
+  },
   "artist_view": {
     "year_link": "Voir cette année",
     "whole_artist": "Voir tout l'artiste",

@@ -1667,6 +1667,15 @@
     "error": "Couldn't load the album",
     "no_number": "No track number in the tags: position in file order"
   },
+  "display_menu": {
+    "more": "Display options",
+    "display": "Display",
+    "density": "List density",
+    "compact": "Compact",
+    "standard": "Standard",
+    "airy": "Spacious",
+    "covers_hint": "Artwork next to each track"
+  },
   "artist_view": {
     "year_link": "See this year",
     "whole_artist": "Show the whole artist",

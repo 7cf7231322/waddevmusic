@@ -1667,6 +1667,15 @@
     "error": "No se pudo cargar el álbum",
     "no_number": "Sin número en las etiquetas: posición según los archivos"
   },
+  "display_menu": {
+    "more": "Opciones de visualización",
+    "display": "Visualización",
+    "density": "Densidad de la lista",
+    "compact": "Compacta",
+    "standard": "Estándar",
+    "airy": "Amplia",
+    "covers_hint": "Portada junto a cada canción"
+  },
   "artist_view": {
     "year_link": "Ver este año",
     "whole_artist": "Ver todo el artista",

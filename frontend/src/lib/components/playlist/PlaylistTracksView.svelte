@@ -20,6 +20,7 @@
   import TrackColumnsButton from "$lib/components/library/track/TrackColumnsButton.svelte";
   import LibraryTrackTable from "$lib/components/library/track/LibraryTrackTable.svelte";
   import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
+  import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
   import type { TrackListRow } from "$lib/types/response/library";
 
   let {
@@ -117,7 +118,7 @@
       <div class="flex items-center gap-2 text-xs font-bold tracking-[0.1em] uppercase text-(--rg-tx2)">
         <span class="w-5 h-0.75 rounded-full" style="background: {color}"></span>{kicker}
       </div>
-      <h1 class="font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
+      <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
                  {title.length > 24 ? 'text-[56px] @max-[760px]:text-[34px]' : 'text-[72px] @max-[760px]:text-[44px]'}" {title}>{title}</h1>
       {#if subtitle}<p class="text-[14px] leading-snug text-(--rg-mu) line-clamp-2" title={subtitle}>{subtitle}</p>{/if}
 
@@ -162,15 +163,12 @@
         <p class="mt-1.5 max-w-sm text-sm leading-relaxed text-(--rg-mu)">{emptyDesc}</p>
       </div>
     {:else if grid}
-      <!-- Deux colonnes lues de haut en bas, une seule quand la place manque. -->
-      <div class="grid grid-cols-2 grid-flow-col gap-x-7 gap-y-0.5 grid-rows-[repeat(var(--rows),auto)]
-                  @max-[900px]:grid-cols-1 @max-[900px]:grid-flow-row @max-[900px]:grid-rows-none"
-           style="--rows: {Math.ceil(sorted.length / 2)}">
-        {#each sorted as track, i (track.id)}
+      <TrackColumns items={sorted} key={(x) => x.id}>
+        {#snippet row(track, i)}
           <AlbumTrackRow {libraryId} {track} tracks={sorted} jaquette position={i + 1} numero={i + 1}
                          sousTitre={[track.artist, track.album].filter(Boolean).join(" · ")} {onremove} {removeLabel} />
-        {/each}
-      </div>
+        {/snippet}
+      </TrackColumns>
     {:else}
       <LibraryTrackTable {libraryId} tracks={sorted} {columns} largeurs={widths} barreHorizontale colle={60}
                          sortKey={sortKey === "order" ? null : sortKey} {sortDir} positions={sortKey === "order"}

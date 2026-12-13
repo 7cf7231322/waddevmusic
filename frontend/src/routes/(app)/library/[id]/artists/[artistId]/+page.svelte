@@ -10,6 +10,7 @@ import { formatNumber } from "$lib/utils/format";
 import { sendJson } from "$lib/api/json";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { viewMode } from "$lib/stores/library/viewMode.store";
+import { rowDensity } from "$lib/stores/library/rowDensity.store";
 import { trackPrefs } from "$lib/stores/library/trackColumns.store";
 import { liked } from "$lib/stores/playlist/like.store";
 import { settingsStore } from "$lib/stores/settings/settings.store";
@@ -30,6 +31,7 @@ import PageState from "$lib/components/ui/layout/PageState.svelte";
 import PlayButton from "$lib/components/ui/button/PlayButton.svelte";
 import RoundButton from "$lib/components/ui/button/RoundButton.svelte";
 import ToolbarButton from "$lib/components/ui/button/ToolbarButton.svelte";
+import DisplayMenu from "$lib/components/ui/menu/DisplayMenu.svelte";
 import ChipLink from "$lib/components/ui/link/ChipLink.svelte";
 import SegmentedControl from "$lib/components/ui/input/SegmentedControl.svelte";
 import ViewModeSwitch from "$lib/components/ui/input/ViewModeSwitch.svelte";
@@ -39,6 +41,7 @@ import LibraryItemMenu from "$lib/components/ui/contextmenu/LibraryItemMenu.svel
 import TrackColumnsButton from "$lib/components/library/track/TrackColumnsButton.svelte";
 import LibraryTrackTable from "$lib/components/library/track/LibraryTrackTable.svelte";
 import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
+import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
 import AlbumListItem from "$lib/components/library/album/AlbumListItem.svelte";
 import AlbumListRow from "$lib/components/library/album/AlbumListRow.svelte";
 import ArtistListItem from "$lib/components/library/artist/ArtistListItem.svelte";
@@ -223,6 +226,13 @@ $effect(() => {
 
 // Jaquettes par titre : utiles à plat, superflues sous l'en-tête d'album.
 let jaquettes = $state(readLocal("artiste:jaquettes", "0") === "1");
+// Écart avant un groupe d'album, selon la densité des lignes.
+function ecartGroupe(k: number): string {
+  if (k === 0) return "mt-2";
+  if (!ouverts.has(groupes[k - 1].cle)) return $rowDensity === "airy" ? "mt-2" : "mt-1";
+  return $rowDensity === "compact" ? "mt-4" : $rowDensity === "airy" ? "mt-10" : "mt-7";
+}
+
 function toggleCovers() {
   jaquettes = !jaquettes;
   writeLocal("artiste:jaquettes", jaquettes ? "1" : "0");
@@ -292,16 +302,13 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
 {/snippet}
 
 {#snippet grilleTitres(pistes: TrackListRow[], aPlat: boolean)}
-  <!-- Deux colonnes lues de haut en bas, une seule quand la place manque. -->
-  <div class="grid grid-cols-2 grid-flow-col gap-x-7 gap-y-0.5 grid-rows-[repeat(var(--rangs),auto)]
-              @max-[900px]:grid-cols-1 @max-[900px]:grid-flow-row @max-[900px]:grid-rows-none"
-       style="--rangs: {Math.ceil(pistes.length / 2)}">
-    {#each pistes as track, i (track.id)}
+  <TrackColumns items={pistes} key={(x) => x.id}>
+    {#snippet row(track, i)}
       <AlbumTrackRow {libraryId} {track} tracks={ordreLecture} jaquette={jaquettes} artisteAlbum={artist?.name ?? null}
                      position={i + 1} numero={aPlat ? i + 1 : null}
                      sousTitre={aPlat ? [track.album, track.year].filter(Boolean).join(" · ") : null} />
-    {/each}
-  </div>
+    {/snippet}
+  </TrackColumns>
 {/snippet}
 
 {#if !artist}
@@ -337,7 +344,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
         <div class="flex flex-wrap items-center gap-2.5 text-xs font-bold tracking-[0.1em] uppercase text-(--rg-tx2)">
           {$t("artist_view.kicker")}
         </div>
-        <h1 class="font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
+        <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
                    {artist.name.length > 24 ? 'text-[56px] @max-[760px]:text-[34px]' : 'text-[72px] @max-[760px]:text-[44px]'}" title={artist.name}>{artist.name}</h1>
 
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-(--rg-mu)">
@@ -415,7 +422,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
                          label={$t(toutOuvert ? "artist_view.collapse_all" : "artist_view.expand_all")} onclick={toggleAll} />
         {/if}
         {#if grille}
-          <ToolbarButton icon="material-symbols:image-outline-rounded" label={$t("album_view.covers")} title={$t("album_view.covers_title")} pressed={jaquettes} onclick={toggleCovers} />
+          <DisplayMenu {jaquettes} onjaquettes={toggleCovers} />
         {:else}
           <TrackColumnsButton {libraryId} avecLibelle />
         {/if}
@@ -426,7 +433,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
       {:else if grille}
         {#if groupe}
           {#each groupes as g, k (g.cle)}
-            <div class={k > 0 ? (ouverts.has(groupes[k - 1].cle) ? "mt-7" : "mt-1") : "mt-2"}>
+            <div class={ecartGroupe(k)}>
               {@render enteteGroupe(g.cle)}
               {#if ouverts.has(g.cle)}{@render grilleTitres(g.pistes, false)}{/if}
             </div>

@@ -80,10 +80,10 @@
       </p>
 
       <button type="button" onclick={toggle} aria-expanded={ouvert} class="mt-1 block w-full text-left cursor-pointer">
-        <span class="text-[16px] font-bold leading-snug line-clamp-2
+        <span class="max-w-190 text-[16px] font-bold leading-snug line-clamp-2
                      {lecture ? 'text-violet-600 dark:text-violet-300' : episode.played ? 'text-(--rg-mu)' : 'text-(--rg-tx)'}">{episode.title}</span>
         {#if !ouvert && episode.summary}
-          <span class="mt-1 text-[13.5px] leading-relaxed text-(--rg-mu) line-clamp-2">{episode.summary}</span>
+          <span class="mt-1 max-w-190 text-[13.5px] leading-relaxed text-(--rg-mu) line-clamp-2">{episode.summary}</span>
         {/if}
       </button>
 

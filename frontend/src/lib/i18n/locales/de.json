@@ -1667,6 +1667,15 @@
     "error": "Album konnte nicht geladen werden",
     "no_number": "Keine Titelnummer in den Tags: Position nach Dateireihenfolge"
   },
+  "display_menu": {
+    "more": "Anzeigeoptionen",
+    "display": "Anzeige",
+    "density": "Listendichte",
+    "compact": "Kompakt",
+    "standard": "Standard",
+    "airy": "Luftig",
+    "covers_hint": "Cover neben jedem Titel"
+  },
   "artist_view": {
     "year_link": "Dieses Jahr ansehen",
     "whole_artist": "Ganzen Künstler anzeigen",

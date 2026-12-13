@@ -24,6 +24,7 @@
   import TrackColumnsButton from "$lib/components/library/track/TrackColumnsButton.svelte";
   import LibraryTrackTable from "$lib/components/library/track/LibraryTrackTable.svelte";
   import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
+  import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
   import AlbumListItem from "$lib/components/library/album/AlbumListItem.svelte";
   import AlbumListRow from "$lib/components/library/album/AlbumListRow.svelte";
   import ArtistListItem from "$lib/components/library/artist/ArtistListItem.svelte";
@@ -210,14 +211,11 @@
     {#if tracksF.length === 0}
       <p class="py-10 text-center text-sm text-(--rg-mu)">{actif ? $t("tracks_view.no_match") : vide}</p>
     {:else if grille}
-      <!-- Deux colonnes lues de haut en bas, une seule quand la place manque. -->
-      <div class="grid grid-cols-2 grid-flow-col gap-x-7 gap-y-0.5 grid-rows-[repeat(var(--rangs),auto)]
-                  @max-[900px]:grid-cols-1 @max-[900px]:grid-flow-row @max-[900px]:grid-rows-none"
-           style="--rangs: {Math.ceil(visibles.length / 2)}">
-        {#each visibles as track, i (track.id)}
+      <TrackColumns items={visibles} key={(x) => x.id}>
+        {#snippet row(track, i)}
           <AlbumTrackRow {libraryId} {track} tracks={tracksF} jaquette position={i + 1} numero={i + 1} sousTitre={sousTitre(track)} />
-        {/each}
-      </div>
+        {/snippet}
+      </TrackColumns>
     {:else}
       <LibraryTrackTable {libraryId} tracks={visibles} columns={colonnes} {largeurs} barreHorizontale sortKey={tri} sortDir={sens} colle={60}
                          onsort={(valeur, dir) => { tri = valeur; sens = dir; }} />

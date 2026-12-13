@@ -28,6 +28,7 @@ import StarRating from "$lib/components/ui/rating/StarRating.svelte";
 import TrackContextMenu from "$lib/components/ui/contextmenu/TrackContextMenu.svelte";
 import ComposerLinks from "$lib/components/library/composer/ComposerLinks.svelte";
 import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
+import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
 import TagEditor from "$lib/components/tags/TagEditor.svelte";
 import type { TrackListRow } from "$lib/types/response/library";
 import { playStats, withPlayStats } from "$lib/stores/library/playStats.store";
@@ -266,7 +267,7 @@ const petitBouton = "h-8 pl-2 pr-2.5 shrink-0 flex items-center gap-1.5 rounded-
         {#if qualite}<QualityBadge palier={qualite.palier} texte={qualite.texte} class="px-2 py-0.75" />{/if}
       </div>
 
-      <h1 class="font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-3 text-(--rg-tx)
+      <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-3 text-(--rg-tx)
                  {track.title.length > 40 ? 'text-[44px] @max-[760px]:text-[30px]' : 'text-[56px] @max-[760px]:text-[38px]'}" title={track.title}>{track.title}</h1>
 
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-(--rg-mu)">
@@ -323,8 +324,9 @@ const petitBouton = "h-8 pl-2 pr-2.5 shrink-0 flex items-center gap-1.5 rounded-
     </div>
   </div>
 
-  <!-- ─── Audio et tags ─── -->
-  <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5 mt-2 @max-[900px]:grid-cols-1">
+  <!-- ─── Audio et tags ; album, artiste et fichier dessous, en 3e colonne en très grand écran (#25) ─── -->
+  <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5 mt-2 @max-[900px]:grid-cols-1
+              @min-[1700px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
     <section class={carteCls}>
       <h3 class={titreCarte}>{$t("track_view.audio")}</h3>
       {#if resume}
@@ -401,70 +403,72 @@ const petitBouton = "h-8 pl-2 pr-2.5 shrink-0 flex items-center gap-1.5 rounded-
         {/if}
       </dl>
     </section>
-  </div>
 
-  <!-- ─── Album et artiste ─── -->
-  {#if track.album_id || artisteId}
-    <div class="grid grid-cols-2 gap-5 mt-5 @max-[900px]:grid-cols-1">
-      {#if track.album_id}
-        {@const n = album?.total_tracks ?? ordreAlbum.length}
-        <a href={`/library/${libraryId}/albums/${track.album_id}`}
-           class="group flex items-center gap-4 min-w-0 py-3.5 pl-3.5 pr-4 rounded-2xl border transition-colors bg-(--rg-carte) border-(--rg-bd) hover:border-(--rg-bd2) hover:bg-(--rg-hover)">
-          <span class="w-16 h-16 shrink-0 rounded-[10px] overflow-hidden bg-(--rg-s2)">
-            {#if album?.cover_url ?? track.thumbnail_path}<CoverImg path={album?.cover_url ?? track.thumbnail_path} alt="" class="w-full h-full" />{/if}
-          </span>
-          <span class="flex-1 min-w-0">
-            <small class="block text-[11px] font-bold tracking-widest uppercase text-(--rg-mu)">{$t("track_view.album")}</small>
-            <b class="block mt-0.75 truncate text-[17px] font-bold text-(--rg-tx)">{track.album ?? album?.title}</b>
-            <span class="block mt-0.5 text-[13px] text-(--rg-mu)">
-              {[album?.year, `${formatNumber(n)} ${$t(n === 1 ? "library_head.tracks_one" : "library_head.tracks_n")}`, album?.total_duration ? listenDuration(album.total_duration, $t) : null].filter(Boolean).join(" · ")}
-            </span>
-          </span>
-          <Icon icon="material-symbols:chevron-right-rounded" width="22" class="shrink-0 text-(--rg-mu2) group-hover:text-(--rg-tx)" />
-        </a>
-      {/if}
-      {#if artisteId}
-        <a href={`/library/${libraryId}/artists/${artisteId}`}
-           class="group flex items-center gap-4 min-w-0 py-3.5 pl-3.5 pr-4 rounded-2xl border transition-colors bg-(--rg-carte) border-(--rg-bd) hover:border-(--rg-bd2) hover:bg-(--rg-hover)">
-          <span class="w-16 h-16 shrink-0 rounded-full overflow-hidden flex items-center justify-center bg-(--rg-s2) text-(--rg-mu)">
-            {#if portrait}<CoverImg path={portrait} alt="" class="w-full h-full" />{:else}<Icon icon="material-symbols:person-rounded" width="30" />{/if}
-          </span>
-          <span class="flex-1 min-w-0">
-            <small class="block text-[11px] font-bold tracking-widest uppercase text-(--rg-mu)">{$t("artist_view.kicker")}</small>
-            <b class="block mt-0.75 truncate text-[17px] font-bold text-(--rg-tx)">{artiste?.name ?? track.artist}</b>
-            {#if artiste}
-              <span class="block mt-0.5 text-[13px] text-(--rg-mu)">
-                {formatNumber(artiste.total_albums)} {$t(artiste.total_albums === 1 ? "library_head.albums_one" : "library_head.albums_n")} · {formatNumber(artiste.total_tracks)} {$t(artiste.total_tracks === 1 ? "library_head.tracks_one" : "library_head.tracks_n")}
+    <div class="col-span-2 @max-[900px]:col-span-1 @min-[1700px]:col-span-1 min-w-0 flex flex-col gap-5">
+      <!-- ─── Album et artiste ─── -->
+      {#if track.album_id || artisteId}
+        <div class="grid grid-cols-2 gap-5 @max-[900px]:grid-cols-1 @min-[1700px]:grid-cols-1">
+          {#if track.album_id}
+            {@const n = album?.total_tracks ?? ordreAlbum.length}
+            <a href={`/library/${libraryId}/albums/${track.album_id}`}
+               class="group flex items-center gap-4 min-w-0 py-3.5 pl-3.5 pr-4 rounded-2xl border transition-colors bg-(--rg-carte) border-(--rg-bd) hover:border-(--rg-bd2) hover:bg-(--rg-hover)">
+              <span class="w-16 h-16 shrink-0 rounded-[10px] overflow-hidden bg-(--rg-s2)">
+                {#if album?.cover_url ?? track.thumbnail_path}<CoverImg path={album?.cover_url ?? track.thumbnail_path} alt="" class="w-full h-full" />{/if}
               </span>
-            {/if}
-          </span>
-          <Icon icon="material-symbols:chevron-right-rounded" width="22" class="shrink-0 text-(--rg-mu2) group-hover:text-(--rg-tx)" />
-        </a>
+              <span class="flex-1 min-w-0">
+                <small class="block text-[11px] font-bold tracking-widest uppercase text-(--rg-mu)">{$t("track_view.album")}</small>
+                <b class="block mt-0.75 truncate text-[17px] font-bold text-(--rg-tx)">{track.album ?? album?.title}</b>
+                <span class="block mt-0.5 text-[13px] text-(--rg-mu)">
+                  {[album?.year, `${formatNumber(n)} ${$t(n === 1 ? "library_head.tracks_one" : "library_head.tracks_n")}`, album?.total_duration ? listenDuration(album.total_duration, $t) : null].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <Icon icon="material-symbols:chevron-right-rounded" width="22" class="shrink-0 text-(--rg-mu2) group-hover:text-(--rg-tx)" />
+            </a>
+          {/if}
+          {#if artisteId}
+            <a href={`/library/${libraryId}/artists/${artisteId}`}
+               class="group flex items-center gap-4 min-w-0 py-3.5 pl-3.5 pr-4 rounded-2xl border transition-colors bg-(--rg-carte) border-(--rg-bd) hover:border-(--rg-bd2) hover:bg-(--rg-hover)">
+              <span class="w-16 h-16 shrink-0 rounded-full overflow-hidden flex items-center justify-center bg-(--rg-s2) text-(--rg-mu)">
+                {#if portrait}<CoverImg path={portrait} alt="" class="w-full h-full" />{:else}<Icon icon="material-symbols:person-rounded" width="30" />{/if}
+              </span>
+              <span class="flex-1 min-w-0">
+                <small class="block text-[11px] font-bold tracking-widest uppercase text-(--rg-mu)">{$t("artist_view.kicker")}</small>
+                <b class="block mt-0.75 truncate text-[17px] font-bold text-(--rg-tx)">{artiste?.name ?? track.artist}</b>
+                {#if artiste}
+                  <span class="block mt-0.5 text-[13px] text-(--rg-mu)">
+                    {formatNumber(artiste.total_albums)} {$t(artiste.total_albums === 1 ? "library_head.albums_one" : "library_head.albums_n")} · {formatNumber(artiste.total_tracks)} {$t(artiste.total_tracks === 1 ? "library_head.tracks_one" : "library_head.tracks_n")}
+                  </span>
+                {/if}
+              </span>
+              <Icon icon="material-symbols:chevron-right-rounded" width="22" class="shrink-0 text-(--rg-mu2) group-hover:text-(--rg-tx)" />
+            </a>
+          {/if}
+        </div>
       {/if}
-    </div>
-  {/if}
 
-  <!-- ─── Fichier ─── -->
-  <section class="{carteCls} mt-5">
-    <h3 class={titreCarte}>{$t("track_view.file")}</h3>
-    <div class="flex items-center gap-2.5 py-3 pl-4 pr-3 rounded-xl border bg-(--c-fond) dark:bg-zinc-950 border-(--rg-bd)">
-      <span class="flex-1 min-w-0 font-mono text-[12.5px] text-(--rg-mu) wrap-anywhere">{chemin.dossier}<span class="text-(--rg-tx)">{chemin.fichier}</span></span>
-      <button type="button" class={petitBouton} onclick={copy}>
-        <Icon icon="material-symbols:content-copy-outline-rounded" width="17" />{$t("track_view.copy")}
-      </button>
+      <!-- ─── Fichier ─── -->
+      <section class={carteCls}>
+        <h3 class={titreCarte}>{$t("track_view.file")}</h3>
+        <div class="flex items-center gap-2.5 py-3 pl-4 pr-3 rounded-xl border bg-(--c-fond) dark:bg-zinc-950 border-(--rg-bd)">
+          <span class="flex-1 min-w-0 font-mono text-[12.5px] text-(--rg-mu) wrap-anywhere">{chemin.dossier}<span class="text-(--rg-tx)">{chemin.fichier}</span></span>
+          <button type="button" class={petitBouton} onclick={copy}>
+            <Icon icon="material-symbols:content-copy-outline-rounded" width="17" />{$t("track_view.copy")}
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4.5 gap-y-1.5 mt-3 text-[13px] text-(--rg-mu)">
+          {#if longDate(track.created_at)}<span>{$t("track_view.added")} <b class="font-semibold text-(--rg-tx2)">{longDate(track.created_at)}</b></span>{/if}
+          {#if longDate(track.last_scanned_at)}<span>{$t("track_view.scanned")} <b class="font-semibold text-(--rg-tx2)">{longDate(track.last_scanned_at)}</b></span>{/if}
+          <span class="flex-1"></span>
+          {#if lienDossier}
+            <!-- Sur le web, « Afficher dans l'explorateur » ouvre le dossier dans l'explorateur de la bibliothèque. -->
+            <a href={lienDossier} class={petitBouton}>
+              <Icon icon="material-symbols:folder-outline-rounded" width="17" />{$t("track_view.reveal")}
+            </a>
+          {/if}
+        </div>
+      </section>
     </div>
-    <div class="flex flex-wrap items-center gap-x-4.5 gap-y-1.5 mt-3 text-[13px] text-(--rg-mu)">
-      {#if longDate(track.created_at)}<span>{$t("track_view.added")} <b class="font-semibold text-(--rg-tx2)">{longDate(track.created_at)}</b></span>{/if}
-      {#if longDate(track.last_scanned_at)}<span>{$t("track_view.scanned")} <b class="font-semibold text-(--rg-tx2)">{longDate(track.last_scanned_at)}</b></span>{/if}
-      <span class="flex-1"></span>
-      {#if lienDossier}
-        <!-- Sur le web, « Afficher dans l'explorateur » ouvre le dossier dans l'explorateur de la bibliothèque. -->
-        <a href={lienDossier} class={petitBouton}>
-          <Icon icon="material-symbols:folder-outline-rounded" width="17" />{$t("track_view.reveal")}
-        </a>
-      {/if}
-    </div>
-  </section>
+  </div>
 
   <!-- ─── Sur le même album ─── -->
   {#if ordreAlbum.length > 1}
@@ -480,14 +484,12 @@ const petitBouton = "h-8 pl-2 pr-2.5 shrink-0 flex items-center gap-1.5 rounded-
           {$t("track_view.see_album")}<Icon icon="material-symbols:chevron-right-rounded" width="20" />
         </a>
       </div>
-      <div class="grid grid-cols-2 grid-flow-col gap-x-7 gap-y-0.5 grid-rows-[repeat(var(--rangs),auto)]
-                  @max-[900px]:grid-cols-1 @max-[900px]:grid-flow-row @max-[900px]:grid-rows-none"
-           style="--rangs: {Math.ceil(ordreAlbum.length / 2)}">
-        {#each ordreAlbum as x, i (x.id)}
+      <TrackColumns items={ordreAlbum} key={(x) => x.id}>
+        {#snippet row(x, i)}
           <AlbumTrackRow {libraryId} track={x} tracks={ordreAlbum} jaquette={false} artisteAlbum={album?.artist ?? track.album_artist}
                          position={i + 1} marque={x.id === track.id} sousTitre={x.id === track.id ? $t("track_view.this_track") : null} />
-        {/each}
-      </div>
+        {/snippet}
+      </TrackColumns>
     </section>
   {/if}
 </DetailPage>

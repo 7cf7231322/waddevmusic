@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fitColumns, gridColumns } from "$lib/utils/grid";
+import { fitColumns, gridColumns, splitColumns, trackColumns } from "$lib/utils/grid";
 
 describe("fitColumns", () => {
     it("autant de colonnes que la largeur en loge", () => {
@@ -25,5 +25,38 @@ describe("fitColumns", () => {
 describe("gridColumns", () => {
     it("colonnes égales", () => {
         expect(gridColumns(3)).toBe("repeat(3, minmax(0, 1fr))");
+    });
+});
+
+describe("trackColumns", () => {
+    it("deux colonnes, trois en très grand écran, une quand la place manque", () => {
+        expect(trackColumns(1200)).toBe(2);
+        expect(trackColumns(1699)).toBe(2);
+        expect(trackColumns(1700)).toBe(3);
+        expect(trackColumns(2400)).toBe(3);
+        expect(trackColumns(900)).toBe(2);
+        expect(trackColumns(899)).toBe(1);
+    });
+
+    it("pas encore mesurée : deux colonnes", () => {
+        expect(trackColumns(0)).toBe(2);
+    });
+});
+
+describe("splitColumns", () => {
+    it("colonnes lues de haut en bas, les premières les plus longues", () => {
+        expect(splitColumns([1, 2, 3, 4, 5, 6, 7], 3)).toEqual([[1, 2, 3], [4, 5], [6, 7]]);
+        expect(splitColumns([1, 2, 3, 4], 3)).toEqual([[1, 2], [3], [4]]);
+        expect(splitColumns([1, 2, 3, 4, 5], 2)).toEqual([[1, 2, 3], [4, 5]]);
+    });
+
+    it("toujours le nombre de colonnes demandé, même vides", () => {
+        expect(splitColumns([1], 3)).toEqual([[1], [], []]);
+        expect(splitColumns([], 2)).toEqual([[], []]);
+    });
+
+    it("une seule colonne garde l'ordre", () => {
+        expect(splitColumns([1, 2, 3], 1)).toEqual([[1, 2, 3]]);
+        expect(splitColumns([1, 2], 0)).toEqual([[1, 2]]);
     });
 });

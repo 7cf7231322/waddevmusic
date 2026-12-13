@@ -146,7 +146,7 @@ const epoques = $derived(eraBars(tracks, libraryId, $t, $t("quality_view.undated
         <div class="flex items-center gap-2 text-xs font-bold tracking-[0.1em] uppercase text-(--rg-tx2)">
           <span class="w-5 h-0.75 rounded-full bg-(--gc)"></span>{surTitre}
         </div>
-        <h1 class="font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
+        <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-2 text-(--rg-tx)
                    {titre.length > 24 ? 'text-[56px] @max-[760px]:text-[34px]' : 'text-[72px] @max-[760px]:text-[44px]'}" title={titre}>{titre}</h1>
         <p class="text-[15px] text-(--rg-tx2)">{$t(`quality_view.rule_${k}`)}</p>
 

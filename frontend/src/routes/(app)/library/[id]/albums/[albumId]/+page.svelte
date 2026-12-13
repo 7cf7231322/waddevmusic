@@ -18,6 +18,7 @@ import { pinsStore } from "$lib/stores/library/pins.store";
 import { ordreAlbums } from "$lib/stores/library/albumOrder.store";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { viewMode } from "$lib/stores/library/viewMode.store";
+import { rowDensity } from "$lib/stores/library/rowDensity.store";
 import { trackPrefs } from "$lib/stores/library/trackColumns.store";
 import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
 import { shownKeys, resolveColumns, readWidths, resetTagCache, sortTracks, type SortDir } from "$lib/config/trackColumns";
@@ -28,7 +29,7 @@ import DetailPage from "$lib/components/ui/layout/DetailPage.svelte";
 import PageState from "$lib/components/ui/layout/PageState.svelte";
 import PlayButton from "$lib/components/ui/button/PlayButton.svelte";
 import RoundButton from "$lib/components/ui/button/RoundButton.svelte";
-import ToolbarButton from "$lib/components/ui/button/ToolbarButton.svelte";
+import DisplayMenu from "$lib/components/ui/menu/DisplayMenu.svelte";
 import ChipLink from "$lib/components/ui/link/ChipLink.svelte";
 import PathChip from "$lib/components/ui/link/PathChip.svelte";
 import SegmentedControl from "$lib/components/ui/input/SegmentedControl.svelte";
@@ -37,6 +38,7 @@ import SelectionToggle from "$lib/components/ui/selection/SelectionToggle.svelte
 import CarouselSection from "$lib/components/ui/carousel/CarouselSection.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
 import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
+import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
 import AlbumListItem from "$lib/components/library/album/AlbumListItem.svelte";
 import AlbumListRow from "$lib/components/library/album/AlbumListRow.svelte";
 import ArtistListItem from "$lib/components/library/artist/ArtistListItem.svelte";
@@ -332,7 +334,7 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
         {#if qualite}<QualityBadge palier={qualite.palier} texte={qualite.texte} class="px-2 py-0.75" />{/if}
       </div>
 
-      <h1 class="font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-3 text-(--rg-tx)
+      <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-3 text-(--rg-tx)
                  {album.title.length > 40 ? 'text-[44px] @max-[760px]:text-[30px]' : 'text-[56px] @max-[760px]:text-[38px]'}" title={album.title}>{album.title}</h1>
 
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] text-(--rg-mu)">
@@ -390,7 +392,7 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
                         ]} />
     {/if}
     {#if grille}
-      <ToolbarButton icon="material-symbols:image-outline-rounded" label={$t("album_view.covers")} title={$t("album_view.covers_title")} pressed={jaquettes} onclick={toggleCovers} />
+      <DisplayMenu {jaquettes} onjaquettes={toggleCovers} />
     {:else}
       <TrackColumnsButton {libraryId} avecLibelle />
     {/if}
@@ -405,14 +407,11 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
           <Icon icon="material-symbols:album-outline" width="16" />{$t("album_view.disc", { n: d.n })}
         </p>
       {/if}
-      <!-- Deux colonnes lues de haut en bas, une seule quand la place manque. -->
-      <div class="grid grid-cols-2 grid-flow-col gap-x-7 gap-y-0.5 grid-rows-[repeat(var(--rangs),auto)]
-                  @max-[900px]:grid-cols-1 @max-[900px]:grid-flow-row @max-[900px]:grid-rows-none"
-           style="--rangs: {Math.ceil(d.pistes.length / 2)}">
-        {#each d.pistes as track, i (track.id)}
+      <TrackColumns items={d.pistes} key={(x) => x.id}>
+        {#snippet row(track, i)}
           <AlbumTrackRow {libraryId} {track} tracks={pistesTriees} jaquette={jaquettes} artisteAlbum={album.artist} position={tri === null ? i + 1 : null} />
-        {/each}
-      </div>
+        {/snippet}
+      </TrackColumns>
     {/each}
   {:else}
     <LibraryTrackTable {libraryId} tracks={pistesTriees} columns={colonnes} {largeurs} barreHorizontale sortKey={tri} sortDir={sens} colle={60} positions={tri === null}

@@ -12,6 +12,7 @@ import { trackPrefs } from "$lib/stores/library/trackColumns.store";
 import { playRow, preloadRow } from "$lib/actions/library/PlayAction";
 import { minutesSeconds } from "$lib/utils/audioFormat";
 import type { TrackListRow } from "$lib/types/response/library";
+import { rowDensity } from "$lib/stores/library/rowDensity.store";
 
 let {
     libraryId,
@@ -45,6 +46,17 @@ let {
     onremove?: (track: TrackListRow) => void;
     removeLabel?: string;
 } = $props();
+
+// Densité retenue (menu « ⋯ ») : vaut pour toutes les listes groupées.
+const densite = $derived($rowDensity);
+const hauteur = $derived(densite === "compact" ? "h-11" : densite === "airy" ? "h-20" : "h-16");
+const pochette = $derived(densite === "compact" ? "w-8 h-8" : densite === "airy" ? "w-14 h-14" : "w-11.5 h-11.5");
+const colonnes = $derived(
+    !jaquette ? "grid-cols-[32px_minmax(0,1fr)_48px_72px]"
+    : densite === "compact" ? "grid-cols-[32px_32px_minmax(0,1fr)_48px_72px]"
+    : densite === "airy" ? "grid-cols-[32px_56px_minmax(0,1fr)_48px_72px]"
+    : "grid-cols-[32px_46px_minmax(0,1fr)_48px_72px]"
+);
 
 let contextMenu = $state<{ x: number; y: number } | null>(null);
 const aime = $derived($liked.paths.has(track.path));
@@ -81,8 +93,7 @@ const ib = "w-8.5 h-8.5 shrink-0 flex items-center justify-center rounded-[9px] 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
     data-piste={track.id}
-    class="row-album-track group relative grid items-center gap-3.5 h-16 px-3 rounded-[10px] transition-colors
-           {jaquette ? 'grid-cols-[32px_46px_minmax(0,1fr)_48px_72px]' : 'grid-cols-[32px_minmax(0,1fr)_48px_72px]'}
+    class="row-album-track group relative grid items-center gap-3.5 {hauteur} px-3 rounded-[10px] transition-colors {colonnes}
            {coche ? 'bg-(--rg-creux-on)' : marque ? 'bg-(--rg-carte) shadow-[inset_0_0_0_1px_var(--rg-bd)]' : 'hover:bg-(--rg-carte)'}
            {selection.active ? 'cursor-pointer select-none' : 'cursor-default'}
            {track.is_available ? '' : 'opacity-50'}"
@@ -108,7 +119,7 @@ const ib = "w-8.5 h-8.5 shrink-0 flex items-center justify-center rounded-[9px] 
     </div>
 
     {#if jaquette}
-        <div class="w-11.5 h-11.5 rounded-[7px] overflow-hidden shadow-[0_4px_12px_rgba(0,0,0,0.2)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.35)]">
+        <div class="{pochette} rounded-[7px] overflow-hidden shadow-[0_4px_12px_rgba(0,0,0,0.2)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.35)]">
             {#if track.thumbnail_path}
                 <CoverImg path={track.thumbnail_path} alt="" class="w-full h-full" />
             {:else}

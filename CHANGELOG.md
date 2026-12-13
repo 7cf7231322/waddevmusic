@@ -5,6 +5,21 @@ All notable changes to RustMusic Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.12] - 2026-12-13
+
+### Added
+
+- Track list display options: on album and artist pages, a "⋯" button replaces "Artwork"
+  and opens a menu with the list density (Compact, Standard or Spacious), each shown as a
+  small preview, and the artwork switch. Density changes the row height and, on the artist
+  page, the gap between albums; it is remembered and applies to every track list grouped by
+  album (album, artist, track, genre and playlist pages).
+- Wide screens (#25): track lists grouped by album (album, artist, track, genre, decade,
+  quality, composer, mix and playlist pages) switch to three columns once the content is
+  1,700 px wide, still read top to bottom. The track page then shows Audio, Tags and the
+  album, artist and file cards side by side. Big page titles and podcast episode titles and
+  summaries keep a readable line length. Thanks to @miguelmonfortenicolas.
+
 ## [0.5.11] - 2026-12-11
 
 ### Added
@@ -542,7 +557,9 @@ The version number follows the desktop app it grows out of.
 - Remote access guide (Tailscale, Cloudflare Tunnel, HTTPS reverse proxy with
   `TRUSTED_PROXIES`).
 
-[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.10...HEAD
+[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.12...HEAD
+[0.5.12]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.11...v0.5.12
+[0.5.11]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.10...v0.5.11
 [0.5.10]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.7...v0.5.8

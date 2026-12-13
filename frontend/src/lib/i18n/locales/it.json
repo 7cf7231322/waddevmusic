@@ -1667,6 +1667,15 @@
     "error": "Impossibile caricare l'album",
     "no_number": "Nessun numero nei tag: posizione nell'ordine dei file"
   },
+  "display_menu": {
+    "more": "Opzioni di visualizzazione",
+    "display": "Visualizzazione",
+    "density": "Densità dell'elenco",
+    "compact": "Compatta",
+    "standard": "Standard",
+    "airy": "Ariosa",
+    "covers_hint": "Copertina accanto a ogni brano"
+  },
   "artist_view": {
     "year_link": "Vedi quest'anno",
     "whole_artist": "Mostra tutto l'artista",
