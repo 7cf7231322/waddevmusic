@@ -9,7 +9,8 @@ import { sendJson } from "$lib/api/json";
 import { handleTracksPlay } from "$lib/actions/library/PlayAction";
 import { resetTagCache, sortTracks, type SortDir } from "$lib/config/trackColumns";
 import { listenDuration } from "$lib/utils/date";
-import { sortKey, comparerNaturel } from "$lib/utils/sortKey";
+import { sortKey, comparerNaturel, compareYears } from "$lib/utils/sortKey";
+import { readLocal, writeLocal } from "$lib/utils/storage";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import ArtistAvatar from "$lib/components/ui/image/ArtistAvatar.svelte";
 import DetailPage from "$lib/components/ui/layout/DetailPage.svelte";
@@ -20,7 +21,7 @@ import ChipLink from "$lib/components/ui/link/ChipLink.svelte";
 import ViewModeSwitch from "$lib/components/ui/input/ViewModeSwitch.svelte";
 import SelectionToggle from "$lib/components/ui/selection/SelectionToggle.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
-import CollectionBrowser from "$lib/components/library/common/CollectionBrowser.svelte";
+import CollectionBrowser, { type TriAlbums } from "$lib/components/library/common/CollectionBrowser.svelte";
 import type { ArtistListRow as Artist } from "$lib/types/response/library";
 
 let { data } = $props();
@@ -59,9 +60,17 @@ const photo = $derived(commeArtiste?.thumbnail_path ?? data.composer?.thumbnail_
 
 // ─── Albums et interprètes (tirés de ses morceaux) ───
 const byTitle = (x: string, y: string) => comparerNaturel.compare(sortKey(x), sortKey(y));
+// Le dernier tri des albums choisi sur une page de compositeur (#104).
+const TRIS_ALBUMS: TriAlbums[] = ["year", "title", "artist"];
+const triLu = readLocal("compositeur:triAlbums", "year");
+let triAlbums = $state<TriAlbums>(TRIS_ALBUMS.find((k) => k === triLu) ?? "year");
+$effect(() => writeLocal("compositeur:triAlbums", triAlbums));
 const albums = $derived.by(() => {
   const ids = new Set(tracks.map((x) => x.album_id).filter(Boolean));
-  return data.albums.filter((a) => ids.has(a.id)).sort((x, y) => (y.year ?? 0) - (x.year ?? 0) || byTitle(x.title, y.title));
+  return data.albums.filter((a) => ids.has(a.id)).sort((x, y) =>
+    triAlbums === "title" ? byTitle(x.title, y.title)
+    : triAlbums === "artist" ? byTitle(x.artist ?? "", y.artist ?? "") || compareYears(x.year, y.year, false)
+    : compareYears(x.year, y.year, false) || byTitle(x.title, y.title));
 });
 type Vue = "albums" | "morceaux" | "interpretes";
 const vue = $derived.by((): Vue => {
@@ -174,7 +183,7 @@ let menu = $state<{ x: number; y: number } | null>(null);
                          { value: "morceaux", label: $t("library.tracks"), icon: "material-symbols:music-note-rounded", count: tracks.length },
                          { value: "interpretes", label: $t("composers_view.performers"), icon: "material-symbols:mic-external-on-outline-rounded", count: interpretes.length },
                        ]}
-                       {albums} artistes={interpretes} artistesDesc={$t("composers_view.performers_desc")}
+                       {albums} bind:triAlbums artistes={interpretes} artistesDesc={$t("composers_view.performers_desc")}
                        tracks={tries} bind:tri bind:sens vide={$t("composers_view.empty")}
                        tris={[
                          { value: "album", label: $t("composers_view.sort_album") },

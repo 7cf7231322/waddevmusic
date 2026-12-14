@@ -22,7 +22,7 @@ import { isDated, decadeOf, shortDecade } from "$lib/utils/period";
 import ContextMenuShell from "$lib/components/ui/contextmenu/ContextMenuShell.svelte";
 import { bestQuality } from "$lib/utils/audioFormat";
 import { readLocal, writeLocal } from "$lib/utils/storage";
-import { sortKey, comparerNaturel, discOrder } from "$lib/utils/sortKey";
+import { sortKey, comparerNaturel, discOrder, compareYears, readSort } from "$lib/utils/sortKey";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import ImgZoom from "$lib/components/ui/tools/ImgZoom.svelte";
 import QualityBadge from "$lib/components/ui/text/QualityBadge.svelte";
@@ -156,8 +156,11 @@ async function toggleFavorite() {
 }
 
 // ─── Tous les titres : regroupés par album (année ou nom), sinon à plat ───
-let tri = $state<string>("year");
-let sens = $state<SortDir>("desc");
+// Le dernier tri choisi sur une page d'artiste (#104).
+const triRetenu = readSort(readLocal("artiste:tri", null));
+let tri = $state<string>(triRetenu?.key ?? "year");
+let sens = $state<SortDir>(triRetenu?.dir ?? "desc");
+$effect(() => writeLocal("artiste:tri", `${sens}:${tri}`));
 const groupe = $derived(tri === "year" || tri === "album");
 
 type Groupe = { cle: string; album: Album | null; titre: string; annee: number | null; cover: string | null; pistes: TrackListRow[] };
@@ -186,7 +189,7 @@ const groupes = $derived.by((): Groupe[] => {
   });
   const s = sens === "asc" ? 1 : -1;
   return tri === "year"
-    ? liste.sort((x, y) => s * ((x.annee ?? 0) - (y.annee ?? 0)) || byTitle(x.titre, y.titre))
+    ? liste.sort((x, y) => compareYears(x.annee, y.annee, sens === "asc") || byTitle(x.titre, y.titre))
     : liste.sort((x, y) => s * byTitle(x.titre, y.titre));
 });
 const aPlat = $derived(groupe ? [] : sortTracks(tracks, tri, sens));
@@ -246,7 +249,7 @@ const discoParNom = $derived(tri === "album" || tri === "title");
 const discographie = $derived(
   discoParNom
     ? [...albumsPropres].sort((x, y) => byTitle(x.title, y.title))
-    : [...albumsPropres].sort((x, y) => (y.year ?? 0) - (x.year ?? 0) || byTitle(x.title, y.title)),
+    : [...albumsPropres].sort((x, y) => compareYears(x.year, y.year, tri === "year" && sens === "asc") || byTitle(x.title, y.title)),
 );
 
 let artistMenu = $state<{ x: number; y: number } | null>(null);

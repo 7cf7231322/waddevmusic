@@ -5,6 +5,17 @@ All notable changes to RustMusic Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.13] - 2026-12-14
+
+### Changed
+
+- Album sort remembered on artist and composer pages (#104): the sort picked on an artist
+  page (Year, Album, Title and its direction) becomes the default for the next artist pages,
+  and the Albums tab of a composer page now has a sort (Year, Title, Artist) that carries over
+  to other composers. Both are kept apart, so you can keep years for pop and titles for
+  classical. Undated albums stay at the end in both directions. Thanks to
+  @miguelmonfortenicolas.
+
 ## [0.5.12] - 2026-12-13
 
 ### Added
@@ -557,7 +568,8 @@ The version number follows the desktop app it grows out of.
 - Remote access guide (Tailscale, Cloudflare Tunnel, HTTPS reverse proxy with
   `TRUSTED_PROXIES`).
 
-[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.12...HEAD
+[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.13...HEAD
+[0.5.13]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.12...v0.5.13
 [0.5.12]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.11...v0.5.12
 [0.5.11]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.10...v0.5.11
 [0.5.10]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.9...v0.5.10
