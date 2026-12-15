@@ -203,6 +203,12 @@ pub async fn get_composers(pool: &SqlitePool, library_id: i64) -> Result<Vec<Com
     list(pool, library_id).await.map_err(|e| format!("get_composers: {e}"))
 }
 
+/// Le compositeur du même nom qu'un artiste, s'il en est un.
+pub async fn get_composer_of_artist(pool: &SqlitePool, library_id: i64, artist_id: &str) -> Result<Option<ComposerView>, String> {
+    let all = get_composers(pool, library_id).await?;
+    Ok(all.into_iter().find(|c| c.artist_id.as_deref() == Some(artist_id)))
+}
+
 pub async fn get_tracks_by_composer(pool: &SqlitePool, library_id: i64, name: String) -> Result<Vec<TrackListRow>, String> {
     tracks(pool, library_id, &name).await.map_err(|e| format!("get_tracks_by_composer: {e}"))
 }
@@ -308,6 +314,16 @@ mod tests {
         // Photo de compositeur ; cherchée sans résultat = pas de photo.
         assert_eq!(all[1].thumbnail_path.as_deref(), Some("/p/jnh.jpg"));
         assert_eq!(all[2].thumbnail_path, None);
+    }
+
+    #[tokio::test]
+    async fn finds_the_composer_of_an_artist() {
+        let pool = library().await;
+        let hz = get_composer_of_artist(&pool, 5, "hz").await.unwrap().unwrap();
+        assert_eq!((hz.name.as_str(), hz.total_albums), ("Hans Zimmer", 2));
+        assert!(get_composer_of_artist(&pool, 5, "autre").await.unwrap().is_none());
+        // Compositeur en bibliothèque 6, mais l'artiste n'y est pas.
+        assert!(get_composer_of_artist(&pool, 6, "hz").await.unwrap().is_none());
     }
 
     #[tokio::test]

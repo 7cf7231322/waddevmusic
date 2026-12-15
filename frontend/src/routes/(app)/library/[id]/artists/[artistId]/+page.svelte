@@ -47,9 +47,10 @@ import AlbumListRow from "$lib/components/library/album/AlbumListRow.svelte";
 import ArtistListItem from "$lib/components/library/artist/ArtistListItem.svelte";
 import ArtistListRow from "$lib/components/library/artist/ArtistListRow.svelte";
 import InheritedFilters from "$lib/components/library/filters/InheritedFilters.svelte";
+import { composerHref } from "$lib/stores/library/composerSplit.store";
 import { albumMatches, countFilters, filtersQuery, listPills, readListFilters, trackMatches, writeListFilters, NO_FILTERS, type ListFilters } from "$lib/utils/listFilters";
 import { BEFORE, FIRST_DECADE } from "$lib/utils/genreFilter";
-import type { AlbumListRow as Album, ArtistListRow as Artist, PaginatedTracks, TrackListRow } from "$lib/types/response/library";
+import type { AlbumListRow as Album, ArtistListRow as Artist, ComposerView, PaginatedTracks, TrackListRow } from "$lib/types/response/library";
 
 let { data } = $props();
 
@@ -88,6 +89,22 @@ $effect(() => {
     openFirst();
   });
 });
+// Aussi compositeur : lien vers sa page, cherché à part pour ne pas retarder celle-ci (#104).
+let compositeur = $state<ComposerView | null>(null);
+$effect(() => {
+  const id = artist?.id;
+  const lib = libraryId;
+  compositeur = null;
+  if (!id) return;
+  let perime = false;
+  sendJson<ComposerView | null>(`/api/libraries/${lib}/artist-composer/${id}`).then(({ result }) => {
+    if (!perime) compositeur = result?.data ?? null;
+  });
+  return () => { perime = true; };
+});
+// Discographie en carrousel ou dépliée en grille : le dernier choix est retenu.
+let discoDepliee = $state(readLocal("artiste:discographie", "0") === "1");
+$effect(() => writeLocal("artiste:discographie", discoDepliee ? "1" : "0"));
 // Autre artiste : retour en haut de page.
 $effect(() => {
   void artist?.id;
@@ -388,6 +405,12 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
           <!-- « … » : lire, épingler dans la barre, portrait (administrateurs). -->
           <RoundButton icon="material-symbols:more-horiz" title={$t("album_view.more")}
                        onclick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); artistMenu = { x: r.left, y: r.bottom + 6 }; }} />
+          {#if compositeur}
+            <span class="ml-1.5 @max-[760px]:ml-0">
+              <ChipLink href={composerHref(libraryId, compositeur.name)} icon="material-symbols:music-note-rounded" title={compositeur.name}
+                        label={`${$t("composers_view.kicker")} · ${formatNumber(compositeur.total_albums)} ${plural(compositeur.total_albums, "library_head.albums_one", "library_head.albums_n")}`} />
+            </span>
+          {/if}
           {#if genres.length}
             <div class="flex flex-wrap gap-1.5 ml-1.5 @max-[760px]:ml-0">
               {#each genres as g (g)}<ChipLink href={`/library/${libraryId}/genres/${encodeURIComponent(g)}`} label={g} title={$t("album_view.genre_title")} />{/each}
@@ -401,7 +424,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
     {#if albumsPropres.length > 0}
       <CarouselSection class="mt-3" titre={$t("artist_view.discography")}
                        sousTitre={`${formatNumber(albumsPropres.length)} ${plural(albumsPropres.length, "library_head.albums_one", "library_head.albums_n")}`}
-                       {grille} items={discographie} cle={(a) => a.id} carte={carteAlbum} ligne={ligneAlbum} reinit={discoParNom} />
+                       {grille} items={discographie} cle={(a) => a.id} carte={carteAlbum} ligne={ligneAlbum} reinit={discoParNom} bind:deplie={discoDepliee} />
     {/if}
 
     <!-- ─── Tous les titres ─── -->

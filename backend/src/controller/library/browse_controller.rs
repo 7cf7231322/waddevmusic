@@ -250,6 +250,12 @@ impl BrowseController {
         json(composer::get_composers(state.db.pool(), id).await)
     }
 
+    #[karbon::get("/{id}/artist-composer/{artist_id}")]
+    async fn artist_composer(State(state): State<AppState>, profil: ActiveProfil, Path((id, artist_id)): Path<(i64, String)>) -> Reply {
+        ensure_library(&state, &profil, id).await?;
+        json(composer::get_composer_of_artist(state.db.pool(), id, &artist_id).await)
+    }
+
     #[karbon::get("/{id}/composer-tracks")]
     async fn composer_tracks(State(state): State<AppState>, profil: ActiveProfil, Path(id): Path<i64>, Query(q): Query<NameQuery>) -> Reply {
         ensure_library(&state, &profil, id).await?;

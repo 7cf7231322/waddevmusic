@@ -7,12 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-15
+
 ### Added
 
 - Clear button in every search field (#106): the search box at the top shows an "X" as soon as
   it contains text, and the cursor stays there for a new search. The fields that had none get it
   too: genres in the Filters panel, cover search, track columns and online tag search. Thanks to
   @pdg-31415.
+- "See all" on the discography of an artist page (#104): the carousel unfolds into a full grid,
+  and the choice is kept for the next artists. The carousel stays the default.
+- Link from an artist page to the composer page (#104): when the artist is also credited as a
+  composer, a "Composer" link with the number of albums appears next to the genres. Thanks to
+  @miguelmonfortenicolas.
 
 ## [0.5.13] - 2026-12-14
 
@@ -577,7 +584,8 @@ The version number follows the desktop app it grows out of.
 - Remote access guide (Tailscale, Cloudflare Tunnel, HTTPS reverse proxy with
   `TRUSTED_PROXIES`).
 
-[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.13...HEAD
+[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.14...HEAD
+[0.5.14]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.13...v0.5.14
 [0.5.13]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.12...v0.5.13
 [0.5.12]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.11...v0.5.12
 [0.5.11]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.10...v0.5.11
