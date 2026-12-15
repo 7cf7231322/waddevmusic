@@ -5,6 +5,15 @@ All notable changes to RustMusic Server are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Clear button in every search field (#106): the search box at the top shows an "X" as soon as
+  it contains text, and the cursor stays there for a new search. The fields that had none get it
+  too: genres in the Filters panel, cover search, track columns and online tag search. Thanks to
+  @pdg-31415.
+
 ## [0.5.13] - 2026-12-14
 
 ### Changed

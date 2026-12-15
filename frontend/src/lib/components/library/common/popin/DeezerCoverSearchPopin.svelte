@@ -3,6 +3,7 @@
   // POST /api/covers/albums/{id}/url avec l'image choisie (le serveur la télécharge).
   import { onMount } from "svelte";
   import Icon from "@iconify/svelte";
+  import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
   import { fade, scale } from "svelte/transition";
   import { invalidateAll } from "$app/navigation";
   import { t } from "$lib/i18n/i18n";
@@ -105,7 +106,8 @@
       <div class="relative flex-1">
         <Icon icon="lucide:search" width={16} class="absolute left-3.5 top-1/2 -translate-y-1/2 text-(--rg-mu) pointer-events-none" />
         <input type="text" bind:value={query} placeholder={$t("popins.cover_search_placeholder")}
-               class="rg-field w-full h-11 pl-10 pr-4 text-sm rounded-xl outline-none transition-colors bg-(--rg-champ) border border-(--rg-bd) text-(--rg-tx) placeholder:text-(--rg-ph) hover:border-(--rg-bd2)" />
+               class="rg-field w-full h-11 pl-10 pr-11 text-sm rounded-xl outline-none transition-colors bg-(--rg-champ) border border-(--rg-bd) text-(--rg-tx) placeholder:text-(--rg-ph) hover:border-(--rg-bd2)" />
+        {#if query}<ClearButton onclear={() => (query = "")} class="absolute right-2.5 top-1/2 -translate-y-1/2" />{/if}
       </div>
       <button type="button" class="h-11 min-w-24 px-4 rounded-xl border text-sm font-bold cursor-pointer flex items-center justify-center transition-colors border-(--rg-gbd) bg-(--rg-gbg) text-(--rg-gtx) hover:border-(--rg-g) disabled:opacity-50 disabled:cursor-default"
               onclick={search} disabled={loading || !query.trim()}>

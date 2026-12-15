@@ -5,6 +5,7 @@
   // tête, puis les plus fournis. Échap ou un clic à côté referme la liste, pas le panneau.
   import { tick } from "svelte";
   import Icon from "@iconify/svelte";
+  import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
   import { t } from "$lib/i18n/i18n";
   import { formatNumber } from "$lib/utils/format";
 
@@ -80,7 +81,8 @@
     <label class="shrink-0 flex items-center gap-2 h-8.5 px-3 border-b border-(--rg-bd) bg-(--rg-s2)">
       <Icon icon="material-symbols:search-rounded" width="16" class="shrink-0 text-(--rg-mu)" />
       <input type="search" bind:this={champ} bind:value={q} placeholder={$t("filters.genres_search_n", { n: formatNumber(items.length) })}
-             class="flex-1 min-w-0 h-full bg-transparent border-0 p-0 text-[13px] text-(--rg-tx) placeholder:text-(--rg-mu) outline-none focus:ring-0" />
+             class="flex-1 min-w-0 h-full bg-transparent border-0 p-0 text-[13px] text-(--rg-tx) placeholder:text-(--rg-mu) outline-none focus:ring-0 [&::-webkit-search-cancel-button]:hidden" />
+      {#if q}<ClearButton onclear={() => (q = "")} class="-mr-1.5" />{/if}
     </label>
     <div class="min-h-0 overflow-y-auto scrollbar-app py-0.5">
       {#each montres as g (g.key)}

@@ -3,6 +3,7 @@
   // bibliothèque et tags recensés dans les fichiers (GET /api/libraries/{id}/tag-keys).
   // Rien n'est écrit avant « Appliquer » : on édite une copie.
   import Icon from "@iconify/svelte";
+  import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
   import { fade, scale } from "svelte/transition";
   import { t } from "$lib/i18n/i18n";
   import { sendJson } from "$lib/api/json";
@@ -122,6 +123,7 @@
             <Icon icon="material-symbols:search-rounded" width="18" class="shrink-0 text-(--rg-mu)" />
             <input type="text" bind:value={recherche} placeholder={$t("columns.filter")}
                    class="flex-1 min-w-0 p-0 bg-transparent border-0 outline-0 focus:ring-0 text-sm text-(--rg-tx) placeholder:text-(--rg-ph)" />
+            {#if recherche}<ClearButton onclear={() => (recherche = "")} />{/if}
           </label>
         </div>
 

@@ -4,6 +4,7 @@
     // Recherche de la barre du haut (repris de la 0.4) : suggestions au fil de la frappe
     // dans les bibliothèques du profil, au clavier comme à la souris. Ctrl K y mène.
     import Icon from "@iconify/svelte";
+    import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
     import { goto } from "$app/navigation";
 
     import { t } from "$lib/i18n/i18n";
@@ -104,6 +105,14 @@
         }
         showHistory = false;
         debounceTimer = setTimeout(doSearch, 200);
+    }
+
+    /** La croix : champ vidé, prêt pour une autre recherche. */
+    function vider() {
+        query = "";
+        loading = false;
+        handleInput();
+        input?.focus();
     }
 
     async function doSearch() {
@@ -298,7 +307,7 @@
             onkeydown={handleKeydown}
             onfocus={handleFocus}
             onblur={handleBlur}
-            class="w-full p-0 border-0 bg-transparent outline-none focus:ring-0 text-[13px] text-[#1a1c1a] placeholder:text-[#6f736d] dark:text-neutral-100 dark:placeholder:text-[#8b948f]"
+            class="w-full p-0 border-0 bg-transparent outline-none focus:ring-0 text-[13px] text-[#1a1c1a] placeholder:text-[#6f736d] dark:text-neutral-100 dark:placeholder:text-[#8b948f] [&::-webkit-search-cancel-button]:hidden"
             placeholder={$t("search.placeholder")}
             aria-label={$t("search.placeholder")}
             autocomplete="off"
@@ -311,6 +320,8 @@
         {#if !query}
             <kbd class="hidden lg:inline-flex group-focus-within:hidden shrink-0 items-center h-5.5 px-1.5 rounded-md border pointer-events-none
                         font-mono text-[10.5px] leading-none text-[#5e625d] dark:text-[#8b948f] border-(--c-bord) dark:border-[#2e3632] bg-(--c-kbd) dark:bg-[#0b0d0c]">{raccourci}</kbd>
+        {:else}
+            <ClearButton onclear={vider} />
         {/if}
     </div>
 

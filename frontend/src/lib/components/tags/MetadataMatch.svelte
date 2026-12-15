@@ -1,6 +1,7 @@
 <script lang="ts">
     import { t } from "$lib/i18n/i18n";
     import Icon from "@iconify/svelte";
+    import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
     import { untrack } from "svelte";
 
     import Button from "$lib/components/ui/button/Button.svelte";
@@ -84,7 +85,10 @@
             <option value="deezer">Deezer</option>
             <option value="musicbrainz">MusicBrainz</option>
         </select>
-        <input bind:value={text} class="flex-1 px-3 py-1.5 text-sm rounded-lg bg-neutral-100 dark:bg-neutral-800 outline-none" placeholder={$t("ui.artiste_album")} />
+        <div class="relative flex-1 min-w-0">
+            <input bind:value={text} class="w-full pl-3 pr-9 py-1.5 text-sm rounded-lg bg-neutral-100 dark:bg-neutral-800 outline-none" placeholder={$t("ui.artiste_album")} />
+            {#if text}<ClearButton onclear={() => (text = "")} class="absolute right-1.5 top-1/2 -translate-y-1/2" />{/if}
+        </div>
         <button type="submit" class="px-3 rounded-lg bg-emerald-500/10 text-emerald-600 cursor-pointer" aria-label={$t("search.label")}>
             <Icon icon={loading ? "lucide:loader-circle" : "lucide:search"} width={14} class={loading ? "animate-spin" : ""} />
         </button>
