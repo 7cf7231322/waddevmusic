@@ -30,6 +30,7 @@ import ComposerLinks from "$lib/components/library/composer/ComposerLinks.svelte
 import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
 import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
 import TagEditor from "$lib/components/tags/TagEditor.svelte";
+import { filePath, isCueTrack, splitPath } from "$lib/utils/trackPath";
 import type { TrackListRow } from "$lib/types/response/library";
 import { playStats, withPlayStats } from "$lib/stores/library/playStats.store";
 
@@ -157,11 +158,7 @@ const ecoute = $derived.by(() => {
 });
 
 // Dossier et nom du fichier, le second mis en avant.
-const chemin = $derived.by(() => {
-  const p = track?.path ?? "";
-  const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
-  return { dossier: p.slice(0, i + 1), fichier: p.slice(i + 1) };
-});
+const chemin = $derived(splitPath(track?.path ?? ""));
 // Le dossier dans l'explorateur de la bibliothèque : l'« Afficher dans l'explorateur » du web.
 const lienDossier = $derived(chemin.dossier ? `/library/${libraryId}/folders?path=${encodeURIComponent(chemin.dossier.replace(/[\\/]$/, ""))}` : null);
 
@@ -203,7 +200,7 @@ function editTags() {
 async function copy() {
   if (!track) return;
   try {
-    await navigator.clipboard.writeText(track.path);
+    await navigator.clipboard.writeText(filePath(track.path));
     toasts.push({ type: "success", title: chemin.fichier, message: $t("common.copied") });
   } catch {
     // Presse-papiers refusé (page non sécurisée) : le chemin reste sélectionnable à l'écran.
@@ -355,8 +352,8 @@ const petitBouton = "h-8 pl-2 pr-2.5 shrink-0 flex items-center gap-1.5 rounded-
       <h3 class={titreCarte}>
         {$t("track_view.tags")}<span class="flex-1"></span>
         {#if isAdmin}
-          <button type="button" class="h-7.5 pl-2 pr-2.5 flex items-center gap-1.5 rounded-lg border text-[12.5px] font-semibold tracking-normal normal-case cursor-pointer transition-colors border-(--rg-bd2) text-(--rg-tx2) hover:bg-(--rg-s2) hover:text-(--rg-tx)"
-                  onclick={editTags}>
+          <button type="button" class="h-7.5 pl-2 pr-2.5 flex items-center gap-1.5 rounded-lg border text-[12.5px] font-semibold tracking-normal normal-case cursor-pointer transition-colors border-(--rg-bd2) text-(--rg-tx2) hover:bg-(--rg-s2) hover:text-(--rg-tx) disabled:opacity-50 disabled:pointer-events-none"
+                  disabled={isCueTrack(track.path)} onclick={editTags}>
             <Icon icon="material-symbols:edit-outline-rounded" width="16" />{$t("track_view.edit")}
           </button>
         {/if}

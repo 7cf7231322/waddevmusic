@@ -32,6 +32,8 @@ use sqlx::SqlitePool;
 
 use crate::repository::batch::batch_journal_repository::BatchJournalRepository as Journal;
 use crate::repository::library::track_path_repository::TrackPathRepository;
+use crate::core::cue::virtual_path;
+use crate::utils::files::audio_formats::is_audio_path;
 use crate::utils::files::track_path;
 use crate::utils::http::command_reply::CommandError;
 
@@ -168,6 +170,8 @@ fn folder_satellites(from_dir: &str, to_dir: &str) -> Vec<(String, String)> {
     let Ok(entries) = std::fs::read_dir(from_dir) else {
         return Vec::new();
     };
+    // Un fichier audio reste : la feuille CUE est peut-être la sienne.
+    let audio_left = std::fs::read_dir(from_dir).is_ok_and(|mut e| e.any(|f| f.is_ok_and(|f| is_audio_path(&f.path()))));
     entries
         .filter_map(|entry| {
             let entry = entry.ok()?;
@@ -175,7 +179,7 @@ fn folder_satellites(from_dir: &str, to_dir: &str) -> Vec<(String, String)> {
                 return None;
             }
             let name = entry.file_name().to_string_lossy().to_string();
-            if !is_folder_satellite(&name) {
+            if !is_folder_satellite(&name) || (audio_left && name.to_lowercase().ends_with(".cue")) {
                 return None;
             }
             Some((format!("{from_dir}/{name}"), format!("{to_dir}/{name}")))
@@ -264,6 +268,9 @@ fn modified_at(path: &str) -> Option<i64> {
 /// Refus d'une piste d'image SACD déplacée ou renommée seule.
 pub const IMAGE_TRACK_MOVE: &str = "Piste d'une image SACD : elle ne peut pas être renommée ni déplacée seule. Déplacez l'image (.iso) entière.";
 
+/// Refus d'une piste de feuille CUE : son fichier porte tout l'album.
+pub const CUE_TRACK_MOVE: &str = "Piste d'une feuille CUE : elle ne peut pas être renommée ni déplacée, son fichier contient tout l'album.";
+
 /// Les déplacements tels qu'ils s'appliquent au disque.
 ///
 /// Une piste d'image SACD (`album.iso#sacd:stereo/3`) n'est pas un fichier : elle ne se
@@ -274,6 +281,10 @@ fn disk_moves(moves: Vec<(String, String)>) -> (Vec<(String, String)>, Vec<MoveF
     let mut kept: Vec<(String, String)> = Vec::new();
     let mut refused: Vec<MoveFailure> = Vec::new();
     for (from, to) in moves {
+        if virtual_path::is_virtual(&from) || virtual_path::is_virtual(&to) {
+            refused.push(MoveFailure { path: from, message: CUE_TRACK_MOVE.to_string() });
+            continue;
+        }
         if !track_path::is_image_track(&from) {
             kept.push((from, to));
             continue;
@@ -296,16 +307,12 @@ fn disk_moves(moves: Vec<(String, String)>) -> (Vec<(String, String)>, Vec<MoveF
     (kept, refused)
 }
 
-/// Fait suivre la base au fichier déplacé, en une transaction : son chemin, et pour une
-/// image SACD celui de chacune de ses pistes. Rend les couples des pistes d'image suivies.
+/// Fait suivre la base au fichier déplacé, en une transaction : son chemin, et celui de
+/// chacune de ses pistes (image SACD, feuille CUE). Rend les couples des pistes suivies.
 async fn repoint_file(pool: &SqlitePool, from: &str, to: &str) -> Result<Vec<(String, String)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     TrackPathRepository::repoint(&mut tx, from, to).await?;
-    let tracks = if track_path::is_image_file(from) {
-        TrackPathRepository::repoint_image(&mut tx, from, to).await?
-    } else {
-        Vec::new()
-    };
+    let tracks = TrackPathRepository::repoint_tracks(&mut tx, from, to).await?;
     tx.commit().await?;
     Ok(tracks)
 }

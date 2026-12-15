@@ -283,7 +283,7 @@ impl LibraryProvider for SqliteLibraryProvider {
                     .as_deref()
                     .map(is_audio_extension)
                     .unwrap_or(false);
-                // Une image SACD : ses pistes indexées, dans l'ordre du disque.
+                // Image SACD ou fichier découpé par une feuille CUE : ses pistes, dans l'ordre.
                 let image = track_path::is_image_file(&path_str);
                 if !is_audio && !image {
                     continue;
@@ -291,9 +291,12 @@ impl LibraryProvider for SqliteLibraryProvider {
                 let mut paths = if image {
                     LibraryFilesRepository::image_track_paths(&*self.pool, library_id, &path_str).await.unwrap_or_default()
                 } else {
-                    vec![path_str]
+                    match LibraryFilesRepository::cue_track_paths(&*self.pool, library_id, &path_str).await {
+                        Ok(tracks) if !tracks.is_empty() => tracks,
+                        _ => vec![path_str],
+                    }
                 };
-                paths.sort_by_key(|p| track_path::track_order(track_path::split(p).1));
+                paths.sort_by_key(|p| track_path::part_order(p));
 
                 for path in paths {
                     let Ok(Some(file)) = LibraryFilesRepository::find_by_path(&*self.pool, library_id, &path).await else {
@@ -344,7 +347,7 @@ fn track_view_to_dlna(
         .clone()
         .unwrap_or_else(|| guess_mime_from_extension(&t.extension));
     let has_cover = t.thumbnail_path.as_ref().is_some_and(is_local_path);
-    let image_track = crate::utils::files::track_path::is_image_track(&t.path);
+    let image_track = crate::utils::files::track_path::is_virtual(&t.path);
 
     DlnaTrack {
         id: t.id,

@@ -37,6 +37,7 @@
     import TrackFixPopin from "$lib/components/tags/TrackFixPopin.svelte";
     import { eventToBinding, findAction, resolveShortcuts, type ShortcutAction } from "$lib/config/shortcuts";
     import { CHAINE, TEINTE, dsdLabel, isDsd, isTranscoded, minutesSeconds, pipelineMode, readableRate } from "$lib/utils/audioChain";
+    import { isCueTrack, splitPath } from "$lib/utils/trackPath";
     import { dateToYear } from "$lib/utils/date";
 
     const isAdmin = $derived(page.data.me?.user.role === "admin");
@@ -79,7 +80,7 @@
 
     // Sans artiste ni album dans ses tags, l'import le range sous « Unknown Artist » / « Unknown ».
     const sansTags = $derived(
-        isAdmin && !!lib && !!track?.path && (!track.artist?.trim() || track.artist === "Unknown Artist" || !track.album?.trim() || track.album === "Unknown"),
+        isAdmin && !!lib && !!track?.path && !isCueTrack(track.path) && (!track.artist?.trim() || track.artist === "Unknown Artist" || !track.album?.trim() || track.album === "Unknown"),
     );
     function corrigerTags() {
         if (!track || !lib) return;
@@ -106,11 +107,7 @@
     });
     let showPipelinePopover = $state(false);
 
-    const cheminDecoupe = $derived.by(() => {
-        const p = track?.path ?? "";
-        const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
-        return { dossier: p.slice(0, i + 1), fichier: p.slice(i + 1) };
-    });
+    const cheminDecoupe = $derived(splitPath(track?.path ?? ""));
     // Le dossier du morceau dans l'explorateur de la bibliothèque
     const folderLink = $derived(lib && cheminDecoupe.dossier ? `/library/${lib}/folders?path=${encodeURIComponent(cheminDecoupe.dossier.replace(/[\\/]$/, ""))}` : null);
 

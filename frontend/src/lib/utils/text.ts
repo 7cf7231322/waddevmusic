@@ -1,9 +1,11 @@
 // Textes affichés à partir des tags (repris de la 0.4, helper/tools/stringTools).
 
+import { filePath } from "$lib/utils/trackPath";
+
 /** Nom du fichier sans extension : « /a/b/A5.Remedy.dff » → « A5.Remedy ». */
 export function fileStem(path: string | null | undefined): string {
     if (!path) return "";
-    const last = path.replace(/\\/g, "/").split("/").pop() ?? "";
+    const last = filePath(path).replace(/\\/g, "/").split("/").pop() ?? "";
     const dot = last.lastIndexOf(".");
     return dot > 0 ? last.slice(0, dot) : last;
 }

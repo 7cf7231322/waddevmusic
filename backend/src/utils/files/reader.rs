@@ -1,5 +1,6 @@
 use std::{collections::HashSet, fs::{self}, path::{Path, PathBuf}};
 
+use crate::core::cue::sheets::is_sheet;
 use super::audio_formats::is_audio_path;
 use super::track_path::is_image_file;
 
@@ -9,12 +10,13 @@ fn is_audio(path: &Path) -> bool {
 }
 
 /// `on_progress` reçoit le nombre de fichiers trouvés ; faux arrête le parcours.
-/// `unreadable` reçoit les dossiers lus en partie ou pas du tout : leurs fichiers manquent au listage.
+/// `sheets` reçoit les feuilles CUE ; `unreadable`, les dossiers lus en partie ou pas du tout : leurs fichiers manquent au listage.
 /// Sans récursion, et chaque dossier n'est lu qu'une fois : une jonction qui boucle
 /// (vieux disque système, « Application Data ») ne fait plus tourner le scan sans fin.
 pub fn read_dir_deep_with_progress(
     directory: &str,
     files: &mut Vec<PathBuf>,
+    sheets: &mut Vec<PathBuf>,
     unreadable: &mut Vec<PathBuf>,
     on_progress: &mut dyn FnMut(usize) -> bool,
 ) -> bool {
@@ -53,6 +55,8 @@ pub fn read_dir_deep_with_progress(
                 if !on_progress(files.len()) {
                     return false;
                 }
+            } else if is_sheet(&path) {
+                sheets.push(path);
             }
         }
         if partial {
@@ -92,7 +96,7 @@ mod tests {
     fn finds_audio_and_skips_recycle_bin() {
         let d = test_dir("parcours");
         let mut files = Vec::new();
-        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut |_| true);
+        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut Vec::new(), &mut |_| true);
         let mut names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().to_string()).collect();
         names.sort();
         assert_eq!(names, ["deux.MP3", "un.flac"]);
@@ -113,7 +117,7 @@ mod tests {
             .unwrap_or(false);
         assert!(ok, "mklink /J indisponible");
         let mut files = Vec::new();
-        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut |_| true);
+        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut Vec::new(), &mut |_| true);
         assert_eq!(files.len(), 2);
         let _ = fs::remove_dir(d.join("A").join("B").join("retour"));
         let _ = fs::remove_dir_all(&d);

@@ -1,11 +1,13 @@
 //! Phase d'analyse d'un scan : ce que chaque fichier du disque devient (relu, repris
 //! de la base, écarté), hors transaction et en parallèle.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::core::audio_analyser::audio_analyser::AudioAnalyser;
+use crate::core::cue::sheets::{Candidate, CueSheets, Lookup};
+use crate::core::cue::split;
 use crate::entity::audio::audio_file::AudioFile;
 use crate::utils::files::track_path;
 use crate::utils::library::thumbnail_helper::thumbnail_saver;
@@ -24,6 +26,8 @@ pub struct FileAnalysisResult {
     pub file_modified: Option<String>,
     pub audio_file: AudioFile,
     pub thumbnail_url: Option<String>,
+    /// JSON gardé tel quel dans `library_cache.extra_tags` (bornes d'une piste CUE).
+    pub extra_tags: Option<String>,
 }
 
 /// Pochettes de dossier (cover.jpg…) d'un import, cherchées une fois par dossier :
@@ -57,18 +61,32 @@ pub(crate) fn modified_secs(metadata: &std::fs::Metadata) -> Option<String> {
 }
 
 /// Fichiers déjà indexés d'une bibliothèque, pour ne pas relire ce qui n'a pas bougé :
-/// par chemin, et les pistes de chaque image SACD sous le chemin de l'image.
+/// par chemin, et les pistes d'une image SACD ou d'une feuille CUE sous le chemin de leur fichier.
 #[derive(Default)]
 pub(super) struct ScanIndex {
     /// Chemin en base → (id du fichier, date de modification enregistrée).
     pub(super) files: HashMap<String, (String, Option<String>)>,
-    /// Image sur le disque → ses pistes (chemin en base, id, date).
+    /// Fichier sur le disque → ses pistes (chemin en base, id, date).
     pub(super) images: HashMap<String, Vec<(String, String, Option<String>)>>,
+    sheets: CueSheets,
+    /// Longs fichiers indexés avant la lecture des feuilles CUE intégrées : relus une fois.
+    recheck: HashSet<String>,
     /// Fichiers écartés (`.iso` qui n'est pas un SACD) : chemin → (id, taille, date).
     pub(super) ignored: HashMap<String, (String, Option<i64>, Option<String>)>,
 }
 
 impl ScanIndex {
+    /// Ajoute les feuilles CUE trouvées sur le disque.
+    pub(super) fn with_sheets(mut self, sheets: CueSheets, recheck: HashSet<String>) -> Self {
+        self.sheets = sheets;
+        self.recheck = recheck;
+        self
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
     /// Ajoute les fichiers écartés à un index.
     pub(super) fn with_ignored(mut self, ignored: HashMap<String, (String, Option<i64>, Option<String>)>) -> Self {
         self.ignored = ignored;
@@ -85,26 +103,57 @@ impl ScanIndex {
     pub(super) fn new(files: HashMap<String, (String, Option<String>)>) -> Self {
         let mut images: HashMap<String, Vec<(String, String, Option<String>)>> = HashMap::new();
         for (path, (id, modified)) in &files {
-            if track_path::is_image_track(path) {
+            if track_path::is_virtual(path) {
                 images.entry(track_path::fs_path(path).to_string()).or_default().push((path.clone(), id.clone(), modified.clone()));
             }
         }
         for tracks in images.values_mut() {
-            tracks.sort_by_key(|(path, _, _)| track_path::track_order(track_path::split(path).1));
+            tracks.sort_by_key(|(path, _, _)| track_path::part_order(path));
         }
-        Self { files, images, ignored: HashMap::new() }
+        Self { files, images, ..Self::default() }
     }
 
     /// Les fichiers en base d'un fichier du disque, dans l'ordre des pistes : lui-même, ou
-    /// les pistes d'une image SACD (jamais l'image seule, trace d'un ancien index).
+    /// les pistes d'une image SACD (jamais l'image seule, trace d'un ancien index) ou d'une feuille CUE.
     pub(super) fn known(&self, file: &str) -> Vec<(&str, Option<&str>)> {
-        if track_path::is_image_file(file) {
-            return self.images.get(file).map_or_else(Vec::new, |tracks| {
-                tracks.iter().map(|(_, id, modified)| (id.as_str(), modified.as_deref())).collect()
-            });
-        }
-        self.files.get(file).map_or_else(Vec::new, |(id, modified)| vec![(id.as_str(), modified.as_deref())])
+        let whole = self.files.get(file).filter(|_| !track_path::is_image_file(file));
+        let parts = self.images.get(file).into_iter().flatten().map(|(_, id, modified)| (id.as_str(), modified.as_deref()));
+        whole.map(|(id, modified)| (id.as_str(), modified.as_deref())).into_iter().chain(parts).collect()
     }
+
+    /// Le fichier a des pistes CUE en base.
+    pub(super) fn has_cue_tracks(&self, file: &str) -> bool {
+        self.images.contains_key(file) && !track_path::is_image_file(file)
+    }
+
+    /// Les ids d'un fichier à reprendre de la base : il n'a pas bougé, ni sa feuille CUE.
+    fn unchanged(&self, file: &str, on_disk: &str, lookup: &Lookup<'_>) -> Option<Vec<String>> {
+        let known = self.known(file);
+        let ids = || known.iter().map(|(id, _)| id.to_string()).collect();
+        let cut = self.has_cue_tracks(file);
+        // Entier et découpé à la fois : incohérent, à refaire.
+        if known.is_empty() || (cut && self.files.contains_key(file)) {
+            return None;
+        }
+        let stamp = match lookup {
+            // Feuille momentanément illisible : les pistes connues ne redeviennent pas un fichier entier.
+            Lookup::Unread if cut => return Some(ids()),
+            Lookup::Found(candidate) => cue_stamp(on_disk, &candidate.modified),
+            _ if self.recheck.contains(file) => return None,
+            _ => on_disk.to_string(),
+        };
+        known.iter().all(|(_, date)| *date == Some(stamp.as_str())).then(ids)
+    }
+}
+
+/// Date enregistrée d'un fichier examiné avec une feuille `.cue` : la sienne, puis celle de la feuille.
+fn cue_stamp(audio: &str, sheet: &str) -> String {
+    format!("{audio};{sheet}")
+}
+
+/// La date du fichier audio seul, sans celle de sa feuille.
+pub(super) fn audio_stamp(stamp: &str) -> &str {
+    stamp.split(';').next().unwrap_or(stamp)
 }
 
 /// Sort de la phase d'analyse d'un fichier.
@@ -139,16 +188,11 @@ pub(super) fn analyse_or_reuse(
         {
             return Step::StillIgnored;
         }
-        let known = index.known(path);
-        if !known.is_empty()
-            && known.iter().all(|(_, date)| date.is_some())
-            && on_disk.is_some()
-            && known.iter().all(|(_, date)| *date == on_disk.as_deref())
-        {
-            return Step::Unchanged(known.iter().map(|(id, _)| id.to_string()).collect());
+        if let Some(ids) = on_disk.as_deref().and_then(|date| index.unchanged(path, date, &index.sheets.lookup(file))) {
+            return Step::Unchanged(ids);
         }
     }
-    let analysis = analyse_file_sync(file, covers_dir, covers);
+    let analysis = analyse_file_sync(file, index, covers_dir, covers);
     match (&analysis, &metadata) {
         (Err(_), Some(metadata)) if not_a_sacd_image(file) => {
             Step::NotAudio { size: metadata.len() as i64, modified: on_disk }
@@ -182,24 +226,58 @@ fn without_panic<T>(path: &str, analyse: impl FnOnce() -> Result<T, String>) -> 
 
 // Analyse un fichier audio de manière synchrone (compatible rayon)
 // Cette fonction fait le travail CPU : lire les métadonnées du FS,
-// parser le fichier, extraire la cover. Un morceau par piste (image SACD).
-pub(super) fn analyse_file_sync(file: &Path, covers_dir: &PathBuf, covers: &FolderCovers) -> Result<Vec<FileAnalysisResult>, String> {
-    without_panic(file.to_str().unwrap_or("?"), || analyse_file_inner(file, covers_dir, covers))
+// parser le fichier, extraire la cover. Un morceau par piste (image SACD, feuille CUE).
+pub(super) fn analyse_file_sync(file: &Path, index: &ScanIndex, covers_dir: &PathBuf, covers: &FolderCovers) -> Result<Vec<FileAnalysisResult>, String> {
+    without_panic(file.to_str().unwrap_or("?"), || analyse_file_inner(file, &index.sheets, covers_dir, covers))
 }
 
-/// Un seul morceau, par son chemin en bibliothèque (piste d'image SACD comprise).
+/// Un seul morceau, par son chemin en bibliothèque (piste d'image SACD ou de feuille CUE comprise).
 pub(super) fn analyse_track_sync(library_path: &str, covers_dir: &PathBuf, covers: &FolderCovers) -> Result<FileAnalysisResult, String> {
     without_panic(library_path, || {
+        let file = Path::new(track_path::fs_path(library_path));
+        if track_path::is_virtual(library_path) && !track_path::is_image_track(library_path) {
+            let tracks = analyse_file_inner(file, &CueSheets::beside(file), covers_dir, covers)?;
+            return tracks.into_iter().find(|t| t.path == library_path).ok_or_else(|| format!("Piste absente de la feuille CUE : {library_path}"));
+        }
         let audio_file = AudioAnalyser::analyse_for_import(Path::new(library_path))?;
-        analysis_result(Path::new(track_path::fs_path(library_path)), audio_file, covers_dir, covers)
+        analysis_result(file, audio_file, covers_dir, covers)
     })
 }
 
-fn analyse_file_inner(file: &Path, covers_dir: &PathBuf, covers: &FolderCovers) -> Result<Vec<FileAnalysisResult>, String> {
-    file.to_str().ok_or("Chemin non UTF-8")?;
-    AudioAnalyser::analyse_tracks_for_import(file)?
+fn analyse_file_inner(file: &Path, sheets: &CueSheets, covers_dir: &PathBuf, covers: &FolderCovers) -> Result<Vec<FileAnalysisResult>, String> {
+    let path = file.to_str().ok_or("Chemin non UTF-8")?;
+    let mut tracks = AudioAnalyser::analyse_tracks_for_import(file)?
         .into_iter()
         .map(|(_, audio_file)| analysis_result(file, audio_file, covers_dir, covers))
+        .collect::<Result<Vec<_>, _>>()?;
+    if tracks.len() != 1 || track_path::is_image_file(path) {
+        return Ok(tracks);
+    }
+    let candidate = match sheets.lookup(file) {
+        Lookup::Found(candidate) => Some(candidate),
+        _ => None,
+    };
+    Ok(tracks.pop().map_or_else(Vec::new, |whole| cut(whole, candidate)))
+}
+
+/// Un fichier entier, ou les pistes que sa feuille CUE y découpe.
+fn cut(mut whole: FileAnalysisResult, candidate: Option<&Candidate>) -> Vec<FileAnalysisResult> {
+    if let Some(candidate) = candidate {
+        whole.file_modified = whole.file_modified.map(|date| cue_stamp(&date, &candidate.modified));
+    }
+    let Some(pieces) = split::split(&whole.audio_file, candidate) else { return vec![whole] };
+    pieces
+        .into_iter()
+        .map(|(audio_file, bounds)| FileAnalysisResult {
+            path: audio_file.path.clone(),
+            filename: whole.filename.clone(),
+            extension: whole.extension.clone(),
+            size: audio_file.file_size as i64,
+            file_modified: whole.file_modified.clone(),
+            audio_file,
+            thumbnail_url: whole.thumbnail_url.clone(),
+            extra_tags: Some(bounds.to_extra_tags()),
+        })
         .collect()
 }
 
@@ -223,7 +301,7 @@ fn analysis_result(file: &Path, audio_file: AudioFile, covers_dir: &PathBuf, cov
         None => file.parent().and_then(|folder| covers.thumbnail(folder, covers_dir)),
     };
 
-    Ok(FileAnalysisResult { path, filename, extension, size, file_modified, audio_file, thumbnail_url })
+    Ok(FileAnalysisResult { path, filename, extension, size, file_modified, audio_file, thumbnail_url, extra_tags: None })
 }
 
 /// Dossier d'album SACD des tests, partagé avec ceux de la phase d'écriture (`scan_store`).
@@ -275,7 +353,7 @@ mod tests {
     #[test]
     fn an_image_gives_one_analysed_track_per_disc_track() {
         let folder = SacdFolder::new();
-        let results = analyse_file_sync(&folder.image, &folder.covers, &FolderCovers::default()).unwrap();
+        let results = analyse_file_sync(&folder.image, &ScanIndex::default(), &folder.covers, &FolderCovers::default()).unwrap();
 
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         assert_eq!(paths, [folder.track(1), folder.track(2)]);

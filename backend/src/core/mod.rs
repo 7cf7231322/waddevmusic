@@ -3,6 +3,7 @@ pub mod audio_analyser;
 pub mod audio_lyrics;
 pub mod audio_metadata;
 pub mod batch;
+pub mod cue;
 pub mod dlna_server;
 pub mod metadata_source;
 pub mod network_player;

@@ -6,6 +6,7 @@
     import { lang, t } from "$lib/i18n/i18n";
     import type { TrackListRow } from "$lib/types/response/library";
     import { CHAINE, dsdLabel, isDsd, isTranscoded, pipelineMode, readableRate } from "$lib/utils/audioChain";
+    import { isCueTrack } from "$lib/utils/trackPath";
 
     let { track }: { track: TrackListRow } = $props();
 
@@ -53,7 +54,7 @@
             icone: "material-symbols-light:swap-horiz-rounded",
             titre: $t("pipeline.transport"),
             valeur: transcode ? "FLAC" : format,
-            detail: transcode ? $t("server.transport_flac") : $t("server.transport_direct"),
+            detail: isCueTrack(track.path) ? $t("server.transport_cue") : transcode ? $t("server.transport_flac") : $t("server.transport_direct"),
             mono: true,
             ton: transcode ? AMBRE : undefined,
         });

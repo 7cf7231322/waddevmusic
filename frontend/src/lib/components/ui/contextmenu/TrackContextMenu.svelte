@@ -17,6 +17,7 @@
   import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
   import PlaylistForm from "$lib/components/playlist/PlaylistForm.svelte";
   import TagEditor from "$lib/components/tags/TagEditor.svelte";
+  import { isCueTrack } from "$lib/utils/trackPath";
   import type { TrackListRow } from "$lib/types/response/library";
   import type { Playlist } from "$lib/types/response/playlist";
 
@@ -218,7 +219,8 @@
 
   {#if canEditTags}
     <div class={separateur}></div>
-    <button class={item} onclick={handleEditTags}>
+    <button class="{item} disabled:opacity-50 disabled:cursor-default" disabled={isCueTrack(track.path)}
+            title={isCueTrack(track.path) ? $t("msg.tags_piste_cue") : undefined} onclick={handleEditTags}>
       <Icon icon="lucide:tag" width="14" class="opacity-60" />
       {$t("tags.edit")}
     </button>

@@ -23,6 +23,7 @@
   import type { TagField } from "$lib/types/response/tags";
   import type { LibraryDir } from "$lib/types/response/library";
   import { GUESS_FIELDS, guessTagsFromPath } from "$lib/utils/pathTags";
+  import { fileLabel, filePath, isCueTrack } from "$lib/utils/trackPath";
 
   let { data } = $props();
 
@@ -157,7 +158,7 @@
     return values.size === 1 ? [...values][0] : null;
   };
   const headCover = $derived(rows.find((r) => r.cover)?.cover ?? null);
-  const formats = $derived([...new Set(rows.map((r) => r.path.split(".").pop()?.toUpperCase() ?? ""))].filter(Boolean).join(", "));
+  const formats = $derived([...new Set(rows.map((r) => filePath(r.path).split(".").pop()?.toUpperCase() ?? ""))].filter(Boolean).join(", "));
   const titre = $derived(data.album?.title ?? data.label ?? $t("workshop.title"));
 
   // ─── Outils ───
@@ -576,7 +577,7 @@
             {@const coche = selected.has(row.path)}
             {@const modifie = dirty(row)}
             <tr class="group {coche ? 'bg-(--rg-creux-on)' : 'hover:bg-(--rg-carte)'} {row.readable && row.writable ? '' : 'opacity-55'}"
-                title={!row.readable ? $t("workshop.incomplete") : row.writable ? row.path : $t("msg.format_non_reinscriptible")}>
+                title={!row.readable ? $t("workshop.incomplete") : row.writable ? row.path : $t(isCueTrack(row.path) ? "msg.tags_piste_cue" : "msg.format_non_reinscriptible")}>
               <td class="sticky left-0 pl-5 pr-2 h-11 border-b border-(--rg-line) {coche ? 'bg-(--rg-creux-on)' : 'bg-(--rg-champ) group-hover:bg-(--rg-carte)'}">
                 <span class="flex items-center gap-1.5">
                   {#if isAdmin}
@@ -591,7 +592,7 @@
               {#each columns as col (col)}
                 <td class="px-1 border-b border-(--rg-line)">
                   {#if col === "file"}
-                    <span class="block px-2 truncate max-w-80 font-mono text-[11.5px] text-(--rg-mu)" title={row.path}>{row.path.split(/[\\/]/).pop()}</span>
+                    <span class="block px-2 truncate max-w-80 font-mono text-[11.5px] text-(--rg-mu)" title={row.path}>{fileLabel(row.path)}</span>
                   {:else}
                     {@const change = row.values[col].trim() !== row.original[col].trim()}
                     {@const manque = (col === "title" || col === "artist" || col === "album") && row.values[col].trim() === ""}

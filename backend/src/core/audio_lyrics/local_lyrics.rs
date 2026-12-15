@@ -16,9 +16,9 @@ pub struct LocalLyrics {
 /// Tags du fichier puis `.lrc` posé à côté ; une version synchronisée passe avant une
 /// version en texte brut, d'où qu'elle vienne. Un `.lyricsfile.yaml` s'y ajoute, et
 /// tient lieu de `.lrc` quand il n'y a rien d'autre de synchronisé.
-/// Rien pour une piste d'image SACD : pas de tags de paroles, pas de `.lrc` par piste.
+/// Rien pour une piste d'image SACD ou de feuille CUE : pas de tags de paroles, pas de `.lrc` par piste.
 pub fn read_local_lyrics(audio_path: &str) -> Option<LocalLyrics> {
-    if crate::utils::files::track_path::is_image_track(audio_path) {
+    if crate::utils::files::track_path::is_virtual(audio_path) {
         return None;
     }
     let found = choose(embedded::read_embedded_lyrics(audio_path), sidecar::read_sidecar_lrc(audio_path));

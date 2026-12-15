@@ -7,18 +7,19 @@ use std::fs::File;
 use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 
-use karbon_audio::decoder::{AudioDecoder, DecoderOptions, SampleFormat, open_audio_track};
+use karbon_audio::decoder::{AudioDecoder, SampleFormat};
 use karbon_audio::dsp::DownmixedDecoder;
 use karbon_audio::library::TrackRef;
 use karbon_audio::transcoder::{DsdPcmDecoder, TranscodeContainer, TranscodeOptions, Transcoder};
 
 use super::cache_key::{CacheVariant, OutputFormat};
+use super::track_stream::open_decoder;
 
 /// Convertit `track` dans `path` (créé ou remplacé), synchronisé sur le disque ; rend la
 /// taille écrite. Bloquant : à lancer dans `spawn_blocking`. Une sortie qui ne serait pas
 /// celle attendue (moteur changé) est refusée : `ErrorKind::InvalidData`.
 pub fn convert_to_file(track: &TrackRef, variant: &CacheVariant, path: &Path) -> io::Result<u64> {
-    let mut decoder: Box<dyn AudioDecoder> = open_audio_track(&track.path, track.track, DecoderOptions::default())?;
+    let mut decoder: Box<dyn AudioDecoder> = open_decoder(track, variant.cue)?;
     let spec = decoder.spec();
     let mut sample_rate = Some(variant.sample_rate);
 
@@ -103,6 +104,7 @@ pub(crate) mod tests {
             sample_rate: 44_100,
             channels: 2,
             bits: Some(16),
+            cue: None,
         };
         let output = dir.join("out.flac");
         let size = convert_to_file(&TrackRef::from(source.clone()), &variant, &output).unwrap();

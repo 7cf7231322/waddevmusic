@@ -109,6 +109,15 @@ impl LibraryCacheRepository {
             Ok(())
     }
 
+    /// Les bornes d'une piste CUE y sont (`{"cue":…}`).
+    pub async fn find_extra_tags<'e, E>(exec: E, path: &str) -> Result<Option<String>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        let found: Option<Option<String>> = sqlx::query_scalar("SELECT extra_tags FROM library_cache WHERE path = ?").bind(path).fetch_optional(exec).await?;
+        Ok(found.flatten())
+    }
+
     /// Trouver un cache par path
     pub async fn find_by_path<'e, E>(
         exec: E,

@@ -4,6 +4,8 @@
 // → artiste Midnight Oil, album 20.000 Watt R.S.L, année 1997, piste 4, titre White Skin Black Heart.
 // Ce ne sont que des suggestions : rien n'est écrit sans être relu.
 
+import { filePath } from "$lib/utils/trackPath";
+
 export type PathGuess = Partial<Record<"title" | "artist" | "album" | "album_artist" | "year" | "track_number" | "disc_number", string>>;
 
 const DISC_DIR = /^(?:cd|disc|disk|disque|disco)\s*[-_.]?\s*(\d{1,2})$/i;
@@ -46,6 +48,7 @@ function albumFolder(name: string): { artist?: string; album: string; year?: str
 
 export function guessTagsFromPath(path: string, roots: string[] = []): PathGuess {
     const guess: PathGuess = {};
+    path = filePath(path);
     const file = path.split(/[\\/]/).pop() ?? "";
     let stem = tidy(file.replace(/\.[^.]+$/, ""));
 

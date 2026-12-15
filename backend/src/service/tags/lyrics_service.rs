@@ -286,6 +286,9 @@ pub async fn save_lyrics(
     format: SaveFormat,
 ) -> Result<Vec<String>, CommandError> {
     let track = track_of(pool, &path).await?;
+    if crate::core::cue::virtual_path::is_virtual(&track.path) {
+        return Err(CommandError::invalid("lyrics_cue_track", "Cette piste vient d'une feuille CUE : pas de fichier de paroles à elle."));
+    }
     if crate::utils::files::track_path::is_image_track(&track.path) {
         return Err(CommandError::invalid(
             "lyrics_image_track",

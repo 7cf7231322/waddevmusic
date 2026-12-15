@@ -657,6 +657,7 @@ mod tests {
             sample_rate: 44_100,
             channels: 2,
             bits: Some(16),
+            cue: None,
         };
 
         let calls: Vec<_> = (0..4)

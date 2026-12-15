@@ -1,11 +1,12 @@
 //! Import et rescan d'un dossier : listage, lots d'analyse puis d'écriture, bilan du dossier.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use rayon::prelude::*;
 use sqlx::SqlitePool;
 
+use crate::core::cue::sheets::CueSheets;
 use crate::entity::library::library_dirs::{LibraryDir, LibraryDirCreate};
 use crate::utils::files::reader::read_dir_deep_with_progress;
 use crate::utils::files::track_path;
@@ -14,6 +15,7 @@ use crate::utils::library::thumbnail_helper::migrate_old_thumbnails;
 use crate::repository::library::library_album_repository::LibraryAlbumRepository;
 use crate::repository::library::library_dirs_repository::LibraryDirRepository;
 use crate::repository::library::library_files_repository::LibraryFilesRepository;
+use crate::repository::settings::settings_repository::SettingsRepository;
 use crate::query::track::track_list_row::TrackListRow;
 use crate::service::library::scan_analysis::{FolderCovers, ScanIndex, Step, analyse_or_reuse, analyse_track_sync};
 use crate::service::library::scan_progress::{ImportComplete, ImportListing, ImportProgress, ImportStart, RescanProgress};
@@ -33,6 +35,9 @@ pub fn create_context(pool_api: &SqlitePool) -> LibrarySaveContext {
         covers_dir,
     }
 }
+
+/// Durée d'un fichier qui peut être un album entier.
+const RECHECK_SECONDS: f64 = 600.0;
 
 /// Import ou rescan : un seul à la fois, arrêtable.
 pub static IMPORT: Task = Task::new();
@@ -74,7 +79,7 @@ pub async fn save_dir_to_library(
     let library_dir = find_or_create_dir(pool_api, library_id, &directory).await?;
     crate::app::events::emit("import-start", ImportStart { library_id, directory: directory.clone() });
 
-    let Some(Listing { files, unreadable }) = list_files(library_id, &directory).await else {
+    let Some(listing) = list_files(library_id, &directory).await else {
         if let Err(e) = LibraryDirRepository::update_scan_result(
             pool_api, &library_dir.id, 0, 0, "cancelled", None,
         ).await {
@@ -87,23 +92,24 @@ pub async fn save_dir_to_library(
     };
 
     // Avant le scan : un fichier renommé ou déplacé garde sa piste au lieu d'en recréer une.
-    if let Err(e) = crate::service::library::missing_files::relink_renamed(pool_api, library_id, std::slice::from_ref(&directory), &files, &unreadable).await {
+    if let Err(e) = crate::service::library::missing_files::relink_renamed(pool_api, library_id, std::slice::from_ref(&directory), &listing.files, &listing.unreadable).await {
         tracing::warn!("📁 Renommages de {directory} non suivis : {e}");
     }
-    let listed = files.clone();
-    let tracks = save_files_to_library(pool_api, library_id, directory.clone(), files, None, token).await?;
+    let tracks = save_files_to_library(pool_api, library_id, directory.clone(), &listing, None, token).await?;
     // Listage complet et scan mené au bout : ce qui manque au disque quitte la bibliothèque.
     if !token.is_cancelled()
-        && let Err(e) = crate::service::library::missing_files::remove_missing_files(pool_api, library_id, &directory, &listed, &unreadable).await
+        && let Err(e) = crate::service::library::missing_files::remove_missing_files(pool_api, library_id, &directory, &listing.files, &listing.unreadable).await
     {
         tracing::warn!("📁 Fichiers disparus de {directory} non retirés : {e}");
     }
     Ok(tracks)
 }
 
-/// Fichiers audio d'un dossier, et ses sous-dossiers illisibles (leurs fichiers manquent à `files`).
+/// Fichiers audio et feuilles CUE d'un dossier, et ses sous-dossiers illisibles (leurs fichiers manquent à `files`).
+#[derive(Default)]
 pub struct Listing {
     pub files: Vec<PathBuf>,
+    pub sheets: Vec<PathBuf>,
     pub unreadable: Vec<PathBuf>,
 }
 
@@ -120,9 +126,10 @@ pub async fn list_files(
             });
         };
         let mut files: Vec<PathBuf> = Vec::new();
+        let mut sheets: Vec<PathBuf> = Vec::new();
         let mut unreadable: Vec<PathBuf> = Vec::new();
         let mut last_one: Option<Instant> = None;
-        let complet = read_dir_deep_with_progress(&directory, &mut files, &mut unreadable, &mut |found| {
+        let complet = read_dir_deep_with_progress(&directory, &mut files, &mut sheets, &mut unreadable, &mut |found| {
             if last_one.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(100)) {
                 last_one = Some(Instant::now());
                 emit(found);
@@ -130,7 +137,7 @@ pub async fn list_files(
             !IMPORT.is_cancel_requested()
         });
         emit(files.len());
-        complet.then_some(Listing { files, unreadable })
+        complet.then_some(Listing { files, sheets, unreadable })
     })
     .await
     .ok()
@@ -172,7 +179,7 @@ pub async fn save_files_to_library(
     pool_api: &SqlitePool,
     library_id: i64,
     directory: String,
-    files: Vec<PathBuf>,
+    listing: &Listing,
     mut progression: Option<&mut RescanProgress>,
     token: &TaskToken,
 ) -> Result<Vec<TrackListRow>, String> {
@@ -191,6 +198,7 @@ pub async fn save_files_to_library(
     migrate_old_thumbnails(&ctx.covers_dir, pool_api, "covers").await?;
     migrate_old_thumbnails(&ctx.covers_dir, pool_api, "artists").await?;
 
+    let files = &listing.files;
     let total: usize = files.len();
     tracing::info!("📁 {} fichiers trouvés dans {}", total, directory);
 
@@ -228,6 +236,13 @@ pub async fn save_files_to_library(
             .await
             .unwrap_or_default(),
     );
+    // Bibliothèque d'avant les feuilles CUE intégrées : ses longs fichiers sont relus une fois.
+    let recheck_key = format!("cue_embedded_checked:{}", library_dir.id);
+    let recheck = match SettingsRepository::get(pool_api, &recheck_key).await {
+        Ok(None) if !index.is_empty() => LibraryFilesRepository::find_long_paths(pool_api, library_id, RECHECK_SECONDS).await.unwrap_or_default(),
+        _ => HashSet::new(),
+    };
+    let index = index.with_sheets(CueSheets::new(files, &listing.sheets, &listing.unreadable), recheck.clone());
     // Progression : au plus une toutes les 100 ms (l'interface se redessine à chacune).
     let mut last_emit: Option<Instant> = None;
 
@@ -318,6 +333,14 @@ pub async fn save_files_to_library(
             .map_err(|e| format!("Validation de la transaction impossible : {}", e))?;
     }
 
+    // Un long fichier resté illisible (dossier injoignable, lecture ratée) : on réessaie au prochain scan.
+    let to_retry = recheck.iter().map(Path::new).any(|long| {
+        listing.unreadable.iter().any(|dir| long.starts_with(dir)) || skipped.iter().any(|(file, _)| file == long)
+    });
+    if !cancelled && !to_retry && let Err(e) = SettingsRepository::set(pool_api, &recheck_key, "1").await {
+        tracing::warn!("📁 Recherche des feuilles CUE intégrées non notée : {e}");
+    }
+
     let elapsed = start.elapsed();
     tracing::info!(
         "✅ Import terminé : {} fichiers en {:.2}s ({:.0} fichiers/sec)\
@@ -333,10 +356,10 @@ pub async fn save_files_to_library(
     );
 
     // Mettre à jour les stats du dossier importé (une image SACD compte une fois, pas
-    // une fois par piste)
+    // une fois par piste ; celles d'une feuille CUE se partagent la taille du fichier)
     let mut counted: HashSet<&str> = HashSet::new();
     let total_size: i64 = tracks.iter()
-        .filter(|t| counted.insert(track_path::fs_path(&t.path)))
+        .filter(|t| !track_path::is_image_track(&t.path) || counted.insert(track_path::fs_path(&t.path)))
         .map(|t| t.size)
         .sum();
     if let Err(e) = LibraryDirRepository::update_scan_result(

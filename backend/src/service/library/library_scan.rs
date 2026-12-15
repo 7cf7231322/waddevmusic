@@ -8,7 +8,7 @@ use crate::query::track::track_list_row::TrackListRow;
 use crate::repository::library::library_dirs_repository::LibraryDirRepository;
 use crate::repository::library::library_repository::LibraryRepository;
 use crate::service::library::artist_link_repair::ArtistLinkReport;
-use crate::service::library::library_service::{IMPORT, Listing, list_files, save_dir_to_library, save_files_to_library};
+use crate::service::library::library_service::{IMPORT, list_files, save_dir_to_library, save_files_to_library};
 use crate::service::library::scan_progress::RescanProgress;
 use crate::utils::http::command_reply::CommandError;
 
@@ -141,12 +141,11 @@ pub async fn rescan_library(
     let mut all_tracks: Vec<TrackListRow> = Vec::new();
 
     // Re-scanner chaque dossier (les fichiers inchangés sont sautés via le cache)
-    for (dir, Listing { files, unreadable }) in lots {
+    for (dir, listing) in lots {
         if token.is_cancelled() {
             break;
         }
-        let listed = files.clone();
-        match save_files_to_library(pool, library_id, dir.path.clone(), files, Some(&mut progression), &token).await {
+        match save_files_to_library(pool, library_id, dir.path.clone(), &listing, Some(&mut progression), &token).await {
             Ok(tracks) => all_tracks.extend(tracks),
             Err(e) => {
                 tracing::error!("Erreur rescan dossier {}: {}", dir.name, e);
@@ -155,7 +154,7 @@ pub async fn rescan_library(
         }
         // Listage complet et scan mené au bout : ce qui manque au disque quitte la bibliothèque.
         if !token.is_cancelled() {
-            if let Err(e) = crate::service::library::missing_files::remove_missing_files(pool, library_id, &dir.path, &listed, &unreadable).await {
+            if let Err(e) = crate::service::library::missing_files::remove_missing_files(pool, library_id, &dir.path, &listing.files, &listing.unreadable).await {
                 tracing::warn!("📁 Fichiers disparus de {} non retirés : {e}", dir.path);
             }
         }

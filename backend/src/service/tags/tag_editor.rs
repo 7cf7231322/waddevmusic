@@ -32,6 +32,7 @@ use crate::query::track::track_list_row::TrackListRow;
 use crate::repository::library::library_files_repository::LibraryFilesRepository;
 use crate::service::library::library_service::{create_context, save_track_to_library};
 use crate::service::tags::tag_image::staged_image;
+use crate::utils::http::command_reply::CommandError;
 
 /// Ce que le frontend envoie.
 ///
@@ -446,12 +447,13 @@ pub async fn restore_tags(
 /// d'un fichier : les deux doivent tenir le même contrat — préparation des
 /// images et écriture sur un fil bloquant, échec avant toute écriture si une
 /// image est illisible.
-pub async fn write_tags_blocking(path: String, edit: TagEditPayload) -> Result<(), String> {
+pub async fn write_tags_blocking(path: String, edit: TagEditPayload) -> Result<(), CommandError> {
+    injector::refuse_cue_tracks(std::iter::once(&path))?;
     tokio::task::spawn_blocking(move || {
         // La conversion prépare les images ajoutées : elle échoue AVANT toute
         // écriture si l'une d'elles est illisible.
         let tag_edit = TagEdit::try_from(edit)?;
-        injector::apply(std::path::Path::new(&path), &tag_edit).map_err(|e| e.to_string())
+        injector::apply(std::path::Path::new(&path), &tag_edit).map_err(CommandError::from)
     })
     .await
     .map_err(|e| format!("Tâche d'écriture interrompue : {e}"))?
@@ -473,7 +475,7 @@ pub async fn write_track_tags(
     pool: &SqlitePool,
     path: String,
     edit: TagEditPayload,
-) -> Result<TrackListRow, String> {
+) -> Result<TrackListRow, CommandError> {
     // ─── 1. Écriture dans le fichier ───
     // En cas d'échec on s'arrête ici : la base ne doit jamais décrire un
     // contenu que le fichier ne porte pas.

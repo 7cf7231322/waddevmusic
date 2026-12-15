@@ -9,6 +9,7 @@ use karbon_audio::decoder::{AudioSpec, SampleFormat};
 use karbon_audio::library::TrackRef;
 use karbon_audio::streaming::StreamOptions;
 
+use crate::core::cue::bounds::CueBounds;
 use crate::utils::files::track_path::library_path;
 
 /// Format d'un fichier converti.
@@ -84,6 +85,8 @@ pub struct CacheVariant {
     pub channels: u16,
     /// Profondeur produite ; `None` avec perte.
     pub bits: Option<u8>,
+    /// Passage du fichier pour une piste CUE : une feuille corrigée change de clé.
+    pub cue: Option<CueBounds>,
 }
 
 impl CacheVariant {
@@ -106,12 +109,13 @@ impl CacheVariant {
                 (_, SampleFormat::Int { bits }) => Some(bits),
                 _ => None,
             },
+            cue: None,
         })
     }
 
     /// La clé : condensé MD5 de tout ce qui distingue le fichier produit.
     pub fn key(&self) -> String {
-        let text = format!(
+        let mut text = format!(
             "v1\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
             self.library_path,
             self.source.size,
@@ -122,6 +126,9 @@ impl CacheVariant {
             self.channels,
             self.bits.map_or_else(String::new, |b| b.to_string()),
         );
+        if let Some(CueBounds { start, end }) = self.cue {
+            text += &format!("\ncue {start} {end:?}");
+        }
         format!("{:x}", md5::compute(text.as_bytes()))
     }
 }
@@ -188,6 +195,7 @@ mod tests {
             sample_rate: 88_200,
             channels: 2,
             bits: Some(24),
+            cue: None,
         }
     }
 
@@ -210,6 +218,9 @@ mod tests {
             CacheVariant { sample_rate: 44_100, ..variant() },
             CacheVariant { channels: 6, ..variant() },
             CacheVariant { bits: Some(16), ..variant() },
+            CacheVariant { cue: Some(CueBounds { start: 0, end: Some(75) }), ..variant() },
+            CacheVariant { cue: Some(CueBounds { start: 0, end: Some(76) }), ..variant() },
+            CacheVariant { cue: Some(CueBounds { start: 0, end: None }), ..variant() },
         ];
         let mut keys: Vec<String> = changes.iter().map(CacheVariant::key).collect();
         keys.push(base);

@@ -21,14 +21,18 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use karbon::error::{AppError, AppResult};
 use karbon_audio::library::TrackRef;
-use karbon_audio::streaming::{AudioStream, ClientFormats, StreamOptions, open_stream_for};
+use karbon_audio::streaming::{ClientFormats, StreamFormat, StreamOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
+use crate::core::cue::bounds::CueBounds;
+use crate::service::library::cue_bounds;
 use crate::service::transcode::cache_key::{CacheVariant, OutputFormat, SourceStamp};
 use crate::service::transcode::conversion_limit::{BUSY_MESSAGE, ConversionPermit, WAIT, limiter};
+use crate::service::transcode::track_stream::TrackStream;
 use crate::service::transcode::transcode_cache::{self, CachedFile, FillError};
+use crate::utils::files::track_path::{fs_path, is_virtual, library_path};
 use crate::utils::http::api_error::ApiResult;
 use crate::utils::http::command_reply::CommandError;
 
@@ -61,13 +65,22 @@ pub fn client_formats(headers: &HeaderMap, query: Option<&str>) -> ClientFormats
         .unwrap_or_else(ClientFormats::browser)
 }
 
-/// Le flux d'une piste, ouvert hors du runtime async (lecture d'en-têtes, éventuel
-/// décodeur), avec l'état du fichier source quand il est transcodé (clé du cache).
-async fn open_audio(track: TrackRef, options: StreamOptions, client: ClientFormats) -> ApiResult<(AudioStream, Option<SourceStamp>)> {
+/// Un flux ouvert, et de quoi retrouver sa conversion dans le cache.
+struct OpenAudio {
+    stream: TrackStream,
+    /// État du fichier source quand il est transcodé.
+    stamp: Option<SourceStamp>,
+    cue: Option<CueBounds>,
+}
+
+/// Le flux d'une piste, ouvert hors du runtime async (lecture d'en-têtes, éventuel décodeur).
+async fn open_audio(track: TrackRef, options: StreamOptions, client: ClientFormats) -> ApiResult<OpenAudio> {
     tokio::task::spawn_blocking(move || {
-        let stream = open_stream_for(track.clone(), &options, &client)?;
-        let stamp = if stream.is_transcoded() { SourceStamp::read(&track.path).ok() } else { None };
-        Ok::<_, std::io::Error>((stream, stamp))
+        let cue = cue_bounds::of(&track)?;
+        let stream = TrackStream::open(&track, cue, &options, &client)?;
+        let source = track.path.to_string_lossy();
+        let stamp = if stream.is_transcoded() { SourceStamp::read(std::path::Path::new(fs_path(&source))).ok() } else { None };
+        Ok::<_, std::io::Error>(OpenAudio { stream, stamp, cue })
     })
     .await
     .map_err(|e| AppError::internal(e, "Lecture impossible"))?
@@ -82,9 +95,18 @@ async fn open_audio(track: TrackRef, options: StreamOptions, client: ClientForma
 }
 
 /// La conversion qu'un flux transcodé représente, si elle peut venir du cache.
-fn variant_of(track: &TrackRef, options: &StreamOptions, stream: &AudioStream, stamp: Option<SourceStamp>) -> Option<CacheVariant> {
-    let format = OutputFormat::from_mime(stream.mime_type())?;
-    CacheVariant::of(track, options, format, stream.spec(), stamp?)
+fn variant_of(track: &TrackRef, options: &StreamOptions, audio: &OpenAudio) -> Option<CacheVariant> {
+    let format = OutputFormat::from_mime(audio.stream.mime_type())?;
+    let variant = CacheVariant::of(track, options, format, audio.stream.spec(), audio.stamp?)?;
+    Some(CacheVariant { cue: audio.cue, ..variant })
+}
+
+/// Une piste sans fichier à elle n'a pas d'original à servir : convertie au mieux.
+fn servable(track: &TrackRef, mut options: StreamOptions) -> StreamOptions {
+    if options.format == StreamFormat::Original && is_virtual(&library_path(&track.path.to_string_lossy(), track.track)) {
+        options.format = StreamFormat::Auto;
+    }
+    options
 }
 
 /// Une place pour convertir, ou le refus (503) après l'attente.
@@ -94,15 +116,16 @@ async fn conversion_permit() -> ApiResult<ConversionPermit<'static>> {
 
 pub async fn audio_response(track: impl Into<TrackRef>, options: StreamOptions, client: &ClientFormats, headers: &HeaderMap) -> ApiResult<Response> {
     let track: TrackRef = track.into();
-    let (stream, stamp) = open_audio(track.clone(), options.clone(), client.clone()).await?;
+    let options = servable(&track, options);
+    let audio = open_audio(track.clone(), options.clone(), client.clone()).await?;
 
-    if !stream.is_transcoded() {
-        return Ok(stream_response(stream, headers, None)?);
+    if !audio.stream.is_transcoded() {
+        return Ok(stream_response(audio.stream, headers, None)?);
     }
 
     //Déjà convertie pour un téléchargement : le fichier, avec reprise par plage
     let cache = transcode_cache::global();
-    if let (Some(cache), Some(variant)) = (cache, variant_of(&track, &options, &stream, stamp))
+    if let (Some(cache), Some(variant)) = (cache, variant_of(&track, &options, &audio))
         && let Some(file) = cache.lookup(&variant).await
     {
         match file_response(&file, headers).await {
@@ -112,7 +135,7 @@ pub async fn audio_response(track: impl Into<TrackRef>, options: StreamOptions, 
     }
 
     let permit = conversion_permit().await?;
-    Ok(stream_response(stream, headers, Some(permit))?)
+    Ok(stream_response(audio.stream, headers, Some(permit))?)
 }
 
 /// Téléchargement : le fichier tel quel s'il n'est pas converti ; converti, le fichier
@@ -120,18 +143,19 @@ pub async fn audio_response(track: impl Into<TrackRef>, options: StreamOptions, 
 /// taille et la reprise par `Range`. Cache coupé : conversion au fil de l'eau. Les refus
 /// portent un code (`conversions_busy`…) que les applications traduisent.
 pub async fn download_response(track: TrackRef, options: StreamOptions, client: &ClientFormats, headers: &HeaderMap, track_id: Option<String>) -> ApiResult<Response> {
-    let (stream, stamp) = open_audio(track.clone(), options.clone(), client.clone()).await?;
+    let options = servable(&track, options);
+    let audio = open_audio(track.clone(), options.clone(), client.clone()).await?;
 
-    if !stream.is_transcoded() {
-        return Ok(stream_response(stream, headers, None)?);
+    if !audio.stream.is_transcoded() {
+        return Ok(stream_response(audio.stream, headers, None)?);
     }
 
     let cache = transcode_cache::global().filter(|cache| cache.enabled());
-    let (Some(cache), Some(variant)) = (cache, variant_of(&track, &options, &stream, stamp)) else {
+    let (Some(cache), Some(variant)) = (cache, variant_of(&track, &options, &audio)) else {
         let permit = limiter().acquire(WAIT).await.ok_or_else(busy)?;
-        return Ok(stream_response(stream, headers, Some(permit))?);
+        return Ok(stream_response(audio.stream, headers, Some(permit))?);
     };
-    drop(stream);
+    drop(audio);
 
     //Un fichier évincé entre la conversion et l'envoi : une seconde chance
     for _ in 0..2 {
@@ -210,7 +234,7 @@ fn byte_span(start: u64, end: Option<u64>, total: u64) -> Option<(u64, u64)> {
 
 /// Un flux ouvert : le fichier tel quel (avec reprise par `Range`), ou la conversion au
 /// fil de l'eau, qui garde sa place (`permit`) jusqu'à la fin de l'envoi.
-fn stream_response(mut stream: AudioStream, headers: &HeaderMap, permit: Option<ConversionPermit<'static>>) -> AppResult<Response> {
+fn stream_response(mut stream: TrackStream, headers: &HeaderMap, permit: Option<ConversionPermit<'static>>) -> AppResult<Response> {
     let total = stream.content_length();
 
     //Reprise : seulement sur un fichier servi tel quel (taille connue)

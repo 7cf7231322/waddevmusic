@@ -60,7 +60,7 @@ pub struct DlnaTrack {
     pub channels: Option<u8>,
     pub file_size: Option<u64>,
     pub mime_type: String,
-    /// Piste d'une image SACD : elle n'existe pas en fichier, seulement convertie.
+    /// Piste d'une image SACD ou d'une feuille CUE : elle n'existe pas en fichier, seulement convertie.
     pub image_track: bool,
     /// `true` when this track has a resolvable thumbnail (cache-side).
     /// Drives whether DIDL emits `<upnp:albumArtURI>`.

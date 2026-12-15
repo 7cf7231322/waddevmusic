@@ -20,13 +20,20 @@ use karbon_audio::tags::{
 
 use crate::core::audio_metadata::injector::edit::{ExistingImage, FieldEdit, ImageSource, TagEdit};
 use crate::core::audio_metadata::injector::image_prep;
+use crate::core::cue::virtual_path;
 use crate::utils::files::track_path;
+use crate::utils::http::command_reply::CommandError;
+
+/// Code d'erreur d'une modification demandée sur une piste de feuille CUE.
+pub const CUE_TRACK_READ_ONLY: &str = "cue_track_read_only";
 
 /// Échecs possibles d'une écriture de tags.
 #[derive(Debug)]
 pub enum InjectError {
     /// Le format du fichier ne sait pas encore recevoir de tags.
     UnsupportedFormat(String),
+    /// Piste d'une feuille CUE : ses tags viennent de la feuille, le fichier porte tout l'album.
+    CueTrack,
     /// Le fichier est illisible, mal formé, ou son bloc de tags est invalide.
     Malformed(String),
     /// La modification demandée est incohérente — typiquement une image
@@ -42,6 +49,7 @@ impl std::fmt::Display for InjectError {
             InjectError::UnsupportedFormat(m) => {
                 write!(f, "Écriture de tags non prise en charge pour ce format : {m}")
             }
+            InjectError::CueTrack => f.write_str("Piste d'une feuille CUE : ses tags sont en lecture seule."),
             InjectError::Malformed(m) => write!(f, "Fichier illisible ou mal formé : {m}"),
             InjectError::InvalidRequest(m) => write!(f, "Modification impossible : {m}"),
             InjectError::Io(m) => write!(f, "Erreur d'écriture : {m}"),
@@ -50,6 +58,15 @@ impl std::fmt::Display for InjectError {
 }
 
 impl std::error::Error for InjectError {}
+
+impl From<InjectError> for CommandError {
+    fn from(e: InjectError) -> Self {
+        match e {
+            InjectError::CueTrack => CommandError::invalid(CUE_TRACK_READ_ONLY, e.to_string()),
+            other => CommandError::Internal(other.to_string()),
+        }
+    }
+}
 
 impl From<std::io::Error> for InjectError {
     fn from(e: std::io::Error) -> Self {
@@ -75,8 +92,16 @@ fn is_sacd_image(path: &Path) -> bool {
     path.to_str().is_some_and(|p| track_path::is_image_track(p) || track_path::is_image_file(p))
 }
 
+/// Refus d'un lot qui contient une piste de feuille CUE, avant toute écriture.
+pub fn refuse_cue_tracks<'a>(mut paths: impl Iterator<Item = &'a String>) -> Result<(), InjectError> {
+    if paths.any(|path| virtual_path::is_virtual(path)) { Err(InjectError::CueTrack) } else { Ok(()) }
+}
+
 /// Applique une modification de tags au fichier.
 pub fn apply(path: &Path, edit: &TagEdit) -> Result<(), InjectError> {
+    if virtual_path::is_virtual_path(path) {
+        return Err(InjectError::CueTrack);
+    }
     if is_sacd_image(path) {
         return Err(InjectError::UnsupportedFormat(SACD_IMAGE_READ_ONLY.to_string()));
     }
@@ -149,7 +174,7 @@ pub fn apply(path: &Path, edit: &TagEdit) -> Result<(), InjectError> {
 /// Sert à l'interface : ne pas proposer « Modifier les tags » sur un fichier
 /// qu'on ne saura pas réenregistrer.
 pub fn is_writable(path: &Path) -> bool {
-    !is_sacd_image(path) && extension(path).is_some_and(|ext| WRITABLE.contains(&ext.as_str()))
+    !virtual_path::is_virtual_path(path) && !is_sacd_image(path) && extension(path).is_some_and(|ext| WRITABLE.contains(&ext.as_str()))
 }
 
 fn extension(path: &Path) -> Option<String> {
@@ -186,9 +211,9 @@ fn loaded_pictures(path: &Path, tags: &Tags) -> Result<Vec<(String, Picture)>, I
 }
 
 /// Les images intégrées au fichier, chargées, dans leur ordre d'apparition.
-/// Aucune pour une piste d'image SACD (le disque n'en porte pas).
+/// Aucune pour une piste d'image SACD (le disque n'en porte pas) ni de feuille CUE (celles de l'album).
 pub fn read_pictures(path: &Path) -> Result<Vec<(String, Picture)>, InjectError> {
-    if is_sacd_image(path) {
+    if is_sacd_image(path) || virtual_path::is_virtual_path(path) {
         return Ok(Vec::new());
     }
     let tags = read_tags(path)?;

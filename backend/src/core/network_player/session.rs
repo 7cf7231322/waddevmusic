@@ -13,9 +13,8 @@ use super::didl::{self, TrackMeta};
 use super::discovery::Renderer;
 use super::interfaces::local_ip_toward;
 use super::media::{self, Conversion};
-use karbon_audio::decoder::TrackId;
 use karbon_audio::streaming::{ClientFormats, StreamFormat};
-use crate::utils::files::track_path::split;
+use crate::utils::files::track_path::{fs_path, is_virtual};
 
 /// Cadence d'interrogation du lecteur.
 const POLL: Duration = Duration::from_millis(500);
@@ -337,7 +336,7 @@ fn converted_meta(meta: &TrackMeta, conversion: Conversion) -> TrackMeta {
 }
 
 /// Tel quel (`None`) si le lecteur annonce lire le fichier, sinon le format de conversion
-/// qu'il accepte (FLAC, puis WAVE, puis AAC). Une piste d'image SACD est toujours convertie.
+/// qu'il accepte (FLAC, puis WAVE, puis AAC). Une piste d'image SACD ou de feuille CUE est toujours convertie.
 /// `channels` : canaux du fichier, s'ils sont connus.
 async fn choose_format(ctl: &Controller, path: &Path, channels: Option<u32>) -> Result<Option<Conversion>, String> {
     let known = state().sinks.clone();
@@ -350,9 +349,8 @@ async fn choose_format(ctl: &Controller, path: &Path, channels: Option<u32>) -> 
         }
     };
     let path = path.to_string_lossy();
-    let (file, track) = split(&path);
-    let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    conversion_for(&sinks, &ext, track == TrackId::WHOLE, channels)
+    let ext = Path::new(fs_path(&path)).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    conversion_for(&sinks, &ext, !is_virtual(&path), channels)
         .map_err(|()| format!("{} ne lit ni les fichiers .{ext}, ni le FLAC, le WAVE ou l'AAC", ctl.renderer().name))
 }
 

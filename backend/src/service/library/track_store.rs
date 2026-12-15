@@ -78,7 +78,7 @@ pub(crate) async fn save_analysed_to_db(
         bits_per_sample: Some(analysis.audio_file.bits_per_sample as i32),
         sample_rate: Some(analysis.audio_file.sample_rate as i32), channels: Some(analysis.audio_file.channels as i32),
         audio_format: Some(audio_format_string), mime_type: None,
-        file_size: Some(analysis.audio_file.file_size as i64), extra_tags: None,
+        file_size: Some(analysis.audio_file.file_size as i64), extra_tags: analysis.extra_tags.clone(),
         thumbnail_path: analysis.thumbnail_url.clone(),
     };
 

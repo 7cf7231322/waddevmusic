@@ -64,6 +64,8 @@ impl Bundle for ServerBundle {
             //flux de podcasts ; les écoutes en attente partent en tâche de fond
             crate::service::podcast::podcast_service::init(state.db.pool()).await;
             crate::service::radio::radio_service::init(state.db.pool()).await;
+            //Pistes CUE : leurs bornes, lues à l'ouverture du son
+            crate::service::library::cue_bounds::init(state.db.pool());
             //Radios lues par le serveur lui-même (carte son, AirPlay)
             crate::service::output::local_radio::init(state.db.pool());
             let pool = state.db.pool().clone();

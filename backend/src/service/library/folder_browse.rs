@@ -2,8 +2,10 @@
 //! pistes sous un sous-dossier, tags d'un fichier.
 
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::core::cue::virtual_path;
 use crate::entity::audio::file_tags_info::FileTagsInfo;
 use crate::entity::library::dir_entry::DirEntry;
 use crate::query::track::track_list_row::TrackListRow;
@@ -46,7 +48,7 @@ pub async fn list_directory(
         .await
         .map_err(|e| e.to_string())??;
 
-    // Une image SACD indexée se montre piste par piste, sous le chemin de chacune.
+    // Une image SACD ou un album en un seul fichier se montre piste par piste, sous le chemin de chacune.
     let mut entries = expand_images(pool, library_id, entries).await;
 
     // Titre, artiste, durée et pochette connus de la bibliothèque : la file d'attente en hérite.
@@ -77,12 +79,23 @@ pub async fn list_directory(
 /// (`album.iso#sacd:stereo/3`), à sa place dans la liste ; non indexée, elle reste telle quelle.
 async fn expand_images(pool: &SqlitePool, library_id: i64, entries: Vec<DirEntry>) -> Vec<DirEntry> {
     let mut expanded = Vec::with_capacity(entries.len());
+    // Les fichiers découpés par une feuille CUE, en une requête pour tout le dossier.
+    let mut cut: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(folder) = entries.iter().find(|e| !e.is_dir).and_then(|e| e.path.strip_suffix(&e.name)) {
+        for path in LibraryFilesRepository::cue_paths_in(pool, library_id, folder).await.unwrap_or_default() {
+            cut.entry(track_path::fs_path(&path).to_string()).or_default().push(path);
+        }
+    }
     for entry in entries {
-        if entry.is_dir || !track_path::is_image_file(&entry.path) {
+        if entry.is_dir {
             expanded.push(entry);
             continue;
         }
-        let tracks = LibraryFilesRepository::image_track_paths(pool, library_id, &entry.path).await.unwrap_or_default();
+        let tracks = if track_path::is_image_file(&entry.path) {
+            LibraryFilesRepository::image_track_paths(pool, library_id, &entry.path).await.unwrap_or_default()
+        } else {
+            cut.remove(&entry.path).unwrap_or_default()
+        };
         if tracks.is_empty() {
             expanded.push(entry);
             continue;
@@ -92,13 +105,16 @@ async fn expand_images(pool: &SqlitePool, library_id: i64, entries: Vec<DirEntry
     expanded
 }
 
-/// Les entrées des pistes d'une image, dans l'ordre du disque.
+/// Les entrées des pistes d'un même fichier, dans l'ordre du disque ou de la feuille.
 fn image_track_entries(image: &DirEntry, mut tracks: Vec<String>) -> Vec<DirEntry> {
-    tracks.sort_by_key(|path| track_path::track_order(track_path::split(path).1));
+    tracks.sort_by_key(|path| track_path::part_order(path));
     tracks
         .into_iter()
         .map(|path| DirEntry {
-            name: format!("{} [{}]", image.name, track_path::split(&path).1),
+            name: match virtual_path::parse(&path) {
+                Some((_, number)) => format!("{} [{number:02}]", image.name),
+                None => format!("{} [{}]", image.name, track_path::split(&path).1),
+            },
             path,
             ..image.clone()
         })
@@ -205,8 +221,8 @@ fn read_library_directory(dir_paths: &[String], path: &str) -> Result<(PathBuf, 
     Ok((base, entries))
 }
 
-/// Tags d'un morceau ; pour une piste d'image SACD, ceux de la piste, et le nom, la taille
-/// et l'extension de l'image.
+/// Tags d'un morceau ; pour une piste d'image SACD ou de feuille CUE, ceux de la piste, et
+/// le nom, la taille et l'extension du fichier qui la contient.
 pub fn get_file_tags(path: String) -> Result<FileTagsInfo, String> {
     use crate::core::audio_analyser::audio_analyser::AudioAnalyser;
 

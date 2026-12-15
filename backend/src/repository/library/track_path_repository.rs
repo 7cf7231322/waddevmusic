@@ -80,35 +80,34 @@ impl TrackPathRepository {
         Ok(())
     }
 
-    /// Fait suivre les pistes d'une image SACD déplacée (`from` → `to`, les fichiers
-    /// image) : chaque `from#sacd:…` devient `to#sacd:…`, dans toutes les tables comme
+    /// Fait suivre les pistes d'un fichier déplacé (`from` → `to`), image SACD ou album d'une
+    /// feuille CUE : chaque `from#…` devient `to#…`, dans toutes les tables comme
     /// [`Self::repoint`]. Rend les couples (avant, après) des pistes déplacées.
-    pub async fn repoint_image(
+    pub async fn repoint_tracks(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
         from: &str,
         to: &str,
     ) -> Result<Vec<(String, String)>, sqlx::Error> {
         use crate::utils::files::track_path;
 
-        let prefix = track_path::image_prefix(from);
+        // Bornes plutôt que `substr` : l'index du chemin sert ('$' suit '#').
         let tracks: Vec<String> = sqlx::query_scalar(
-            "SELECT path FROM library_files WHERE substr(path, 1, length(?1)) = ?1
-             UNION SELECT path FROM library_cache WHERE substr(path, 1, length(?1)) = ?1
-             UNION SELECT path FROM recent_files WHERE substr(path, 1, length(?1)) = ?1
-             UNION SELECT path FROM track_liked WHERE substr(path, 1, length(?1)) = ?1
-             UNION SELECT path FROM queue_tracks WHERE substr(path, 1, length(?1)) = ?1",
+            "SELECT path FROM library_files WHERE path > ?1 || '#' AND path < ?1 || '$'
+             UNION SELECT path FROM library_cache WHERE path > ?1 || '#' AND path < ?1 || '$'
+             UNION SELECT path FROM recent_files WHERE path > ?1 || '#' AND path < ?1 || '$'
+             UNION SELECT path FROM track_liked WHERE path > ?1 || '#' AND path < ?1 || '$'
+             UNION SELECT path FROM queue_tracks WHERE path > ?1 || '#' AND path < ?1 || '$'",
         )
-        .bind(&prefix)
+        .bind(from)
         .fetch_all(&mut **tx)
         .await?;
 
         let mut moved = Vec::with_capacity(tracks.len());
         for old in tracks {
-            let (file, track) = track_path::split(&old);
-            if file != from || !track_path::is_image_track(&old) {
+            if track_path::fs_path(&old) != from || !track_path::is_virtual(&old) {
                 continue;
             }
-            let new = track_path::library_path(to, track);
+            let new = track_path::moved(&old, to);
             Self::repoint(tx, &old, &new).await?;
             moved.push((old, new));
         }

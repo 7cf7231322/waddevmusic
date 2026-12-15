@@ -6,11 +6,16 @@ use std::path::Path;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-use crate::core::playlist::m3u::{self, M3uEntry};
+use crate::core::cue::bounds::CueBounds;
+use crate::core::cue::model::frames_to_seconds;
+use crate::core::cue::virtual_path;
+use crate::core::playlist::m3u::{self, CuePart, M3uEntry};
 use crate::query::playlist::playlist_track_row::PlaylistTrackRow;
+use crate::repository::library::library_cache_repository::LibraryCacheRepository;
 use crate::repository::library::library_track_repository::LibraryTrackRepository;
 use crate::repository::playlist::playlist_item_repository::PlaylistItemRepository;
 use crate::repository::playlist::playlist_repository::PlaylistRepository;
+use crate::utils::files::track_path;
 
 #[derive(Debug, Serialize)]
 pub struct M3uImport {
@@ -86,22 +91,31 @@ pub async fn import(pool: &SqlitePool, profile_id: i64, file: &Path) -> Result<M
     Ok(M3uImport { name, playlist_id: playlist.id, added: ids.len(), missing })
 }
 
-/// Écrit les morceaux dans `dest` ; ceux sans chemin sont laissés de côté, comme les pistes
-/// d'images SACD (`album.iso#sacd:stereo/3`), qu'aucun autre lecteur ne sait ouvrir.
+/// Un morceau tel qu'il s'écrit, chemin complet ; `None` sans chemin, ou pour une piste d'image
+/// SACD (`album.iso#sacd:stereo/3`), qu'aucun autre lecteur ne sait ouvrir.
+pub(super) async fn entry(pool: &SqlitePool, t: &PlaylistTrackRow) -> Option<M3uEntry> {
+    let path = t.path.clone().filter(|p| !track_path::is_image_track(p))?;
+    let label = match (&t.artist_name, &t.title) {
+        (Some(a), Some(ti)) => format!("{a} - {ti}"),
+        (None, Some(ti)) => ti.clone(),
+        _ => Path::new(track_path::fs_path(&path)).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+    };
+    let Some((audio, number)) = virtual_path::parse(&path) else {
+        return Some(M3uEntry { path, duration: t.duration, label, part: None });
+    };
+    // Piste CUE : le fichier de l'album, et le passage à y lire.
+    let bounds = CueBounds::from_extra_tags(&LibraryCacheRepository::find_extra_tags(pool, &path).await.ok()??)?;
+    let part = CuePart { number, start: frames_to_seconds(bounds.start), end: bounds.end.map(frames_to_seconds) };
+    Some(M3uEntry { path: audio.to_string(), duration: t.duration, label, part: Some(part) })
+}
+
+/// Écrit les morceaux dans `dest` ; ceux qu'[`entry`] écarte sont laissés de côté.
 /// Rend (écrits, laissés de côté).
-pub fn export(tracks: &[PlaylistTrackRow], dest: &Path) -> Result<(usize, usize), String> {
-    let entries: Vec<M3uEntry> = tracks
-        .iter()
-        .filter_map(|t| {
-            let path = t.path.clone().filter(|p| !crate::utils::files::track_path::is_image_track(p))?;
-            let label = match (&t.artist_name, &t.title) {
-                (Some(a), Some(ti)) => format!("{a} - {ti}"),
-                (None, Some(ti)) => ti.clone(),
-                _ => Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-            };
-            Some(M3uEntry { path, duration: t.duration, label })
-        })
-        .collect();
+pub async fn export(pool: &SqlitePool, tracks: &[PlaylistTrackRow], dest: &Path) -> Result<(usize, usize), String> {
+    let mut entries: Vec<M3uEntry> = Vec::with_capacity(tracks.len());
+    for track in tracks {
+        entries.extend(entry(pool, track).await);
+    }
     std::fs::write(dest, m3u::build(&entries)).map_err(|e| format!("{} : {e}", dest.display()))?;
     Ok((entries.len(), tracks.len() - entries.len()))
 }
@@ -136,21 +150,58 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn sacd_image_tracks_are_left_aside_like_tracks_without_path() {
-        let row = |id: &str, path: Option<&str>| PlaylistTrackRow {
+    fn row(id: &str, path: Option<&str>) -> PlaylistTrackRow {
+        PlaylistTrackRow {
             playlist_item_id: 0, playlist_id: 1, sort_index: 0, library_track_id: id.into(),
             title: Some(id.into()), duration: Some(60.0), play_count: 0, track_number: None, disc_number: None,
             album_id: None, album_title: None, artist_id: None, artist_name: None,
             path: path.map(Into::into), thumbnail_path: None,
-        };
+        }
+    }
+
+    /// Exportées puis réimportées : les mêmes pistes, pas l'album entier.
+    #[tokio::test]
+    async fn cue_tracks_go_out_and_come_back() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./SQL/").run(&pool).await.unwrap();
+        sqlx::query("INSERT OR IGNORE INTO profil (id, name) VALUES (1, 'Socle')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO library (id, profil_id, name) VALUES (5, 1, 'L')").execute(&pool).await.unwrap();
+        let audio = "S:/Musique/Orbite/Album.opus";
+        for (n, bounds) in [(1, r#"{"cue":{"start":0,"end":150}}"#), (2, r#"{"cue":{"start":150,"end":376}}"#), (3, r#"{"cue":{"start":376,"end":null}}"#)] {
+            let path = virtual_path::build(audio, n);
+            sqlx::query("INSERT INTO library_files (id, library_id, path, filename) VALUES (?, 5, ?, 'x')").bind(format!("f{n}")).bind(&path).execute(&pool).await.unwrap();
+            sqlx::query("INSERT INTO library_tracks (id, library_id, file_id, title, title_normalized, duration) VALUES (?, 5, ?, 't', 't', 100)")
+                .bind(format!("t{n}")).bind(format!("f{n}")).execute(&pool).await.unwrap();
+            sqlx::query("INSERT INTO library_cache (path, extra_tags) VALUES (?, ?)").bind(&path).bind(bounds).execute(&pool).await.unwrap();
+        }
+        let dest = std::env::temp_dir().join(format!("rm-m3u-cue-{}.m3u8", uuid::Uuid::new_v4()));
+        let tracks = [row("c", Some(&format!("{audio}#cue/3"))), row("b", Some(&format!("{audio}#cue/2")))];
+        assert_eq!(export(&pool, &tracks, &dest).await.unwrap(), (2, 0));
+        assert_eq!(
+            std::fs::read_to_string(&dest).unwrap(),
+            "#EXTM3U\n#EXTINF:60,c\n#EXTVLCOPT:start-time=5.013\n#RUSTMUSIC-CUE:3\nS:/Musique/Orbite/Album.opus\n\
+             #EXTINF:60,b\n#EXTVLCOPT:start-time=2.000\n#EXTVLCOPT:stop-time=5.013\n#RUSTMUSIC-CUE:2\nS:/Musique/Orbite/Album.opus\n"
+        );
+        let ids = |playlist: i64| sqlx::query_scalar::<_, String>("SELECT library_track_id FROM playlist_items WHERE playlist_id = ? ORDER BY sort_index").bind(playlist).fetch_all(&pool);
+        let back = import(&pool, 1, &dest).await.unwrap();
+        assert_eq!((back.added, back.missing), (2, 0));
+        assert_eq!(ids(back.playlist_id).await.unwrap(), ["t3", "t2"]);
+        // Liste écrite sur un autre ordinateur : par dossier/fichier et numéro.
+        std::fs::write(&dest, "#EXTM3U\n#RUSTMUSIC-CUE:1\n../Orbite/Album.opus\n").unwrap();
+        assert_eq!(ids(import(&pool, 1, &dest).await.unwrap().playlist_id).await.unwrap(), ["t1"]);
+        let _ = std::fs::remove_file(&dest);
+    }
+
+    #[tokio::test]
+    async fn sacd_image_tracks_are_left_aside_like_tracks_without_path() {
+        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
         let tracks = [
             row("a", Some("/m/a.flac")),
             row("b", Some("/m/Album.iso#sacd:stereo/2")),
             row("c", None),
         ];
         let dest = std::env::temp_dir().join(format!("rm-m3u-sacd-{}.m3u8", uuid::Uuid::new_v4()));
-        assert_eq!(export(&tracks, &dest).unwrap(), (1, 2));
+        assert_eq!(export(&pool, &tracks, &dest).await.unwrap(), (1, 2));
         let written = std::fs::read_to_string(&dest).unwrap();
         assert!(written.contains("/m/a.flac") && !written.contains("#sacd:"));
         let _ = std::fs::remove_file(&dest);

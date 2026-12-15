@@ -20,6 +20,7 @@
     import SettingsField from "$lib/components/settings/SettingsField.svelte";
     import SettingsButton from "$lib/components/settings/SettingsButton.svelte";
     import SettingsNotice from "$lib/components/settings/SettingsNotice.svelte";
+    import { fileLabel } from "$lib/utils/trackPath";
     import type { TranscodeCache, TranscodeCacheEntry } from "./+page";
 
     let { data } = $props();
@@ -107,7 +108,7 @@
 
     function label(entry: TranscodeCacheEntry): string {
         if (entry.title) return entry.title;
-        const name = entry.source_path.split(/[\\/]/).pop() ?? "";
+        const name = fileLabel(entry.source_path);
         return name || $t("server.tc_unknown_track");
     }
 

@@ -233,7 +233,8 @@ serveur, pas `localhost` : c'est elle qui part dans le QR code.
 une adresse de flux accepte `?profil=<id>`.
 
 **Hors ligne.** `GET /api/stream/{track_id}/download` envoie le fichier d'origine (taille,
-reprise `Range`), ou de l'AAC avec `?format=aac&bitrate=128` pour économiser la place.
+reprise `Range`), ou de l'AAC avec `?format=aac&bitrate=128` pour économiser la place. Une
+piste d'image SACD ou de feuille CUE n'a pas de fichier à elle : elle arrive seule, en FLAC.
 
 **Référence complète.** `/api/docs` (Swagger UI) et `/api/docs/openapi.json`, avec une
 session : toutes les routes, et le détail de celles des applications.

@@ -19,6 +19,7 @@
     import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
     import { popinStore } from "$lib/stores/ui/popin/popin.store";
     import { coverUrl } from "$lib/utils/cover";
+    import { isCueTrack } from "$lib/utils/trackPath";
     import { downloadText, lyricsFileName, lyricsText } from "$lib/utils/lyricsExport";
     import LyricsPrintPopin from "$lib/components/player/LyricsPrintPopin.svelte";
 
@@ -230,7 +231,7 @@
             </select>
         {/if}
         {#if status === "ready"}
-            <LyricsMenu words={wordLines.length > 0} {wordMode} savable={lyrics?.source === "lrclib" || !!lyrics?.words_online}
+            <LyricsMenu words={wordLines.length > 0} {wordMode} savable={!isCueTrack(track?.path) && (lyrics?.source === "lrclib" || !!lyrics?.words_online)}
                         saveTitle={lyrics?.source === "lrclib" ? $t("lyrics.save_hint") : `${$t("lyrics.words_found")} · ${$t("lyrics.save")} (.lyricsfile.yaml)`}
                         busy={isSaving || isRefreshing} onsave={handleSave} ondownload={handleDownload} onprint={handlePrint} onrefresh={handleRefresh} />
         {/if}

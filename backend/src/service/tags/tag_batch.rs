@@ -16,6 +16,7 @@ use crate::repository::library::library_files_repository::LibraryFilesRepository
 use crate::service::library::library_service::{create_context, save_track_to_library};
 use crate::service::library::move_service;
 use crate::service::tags::tag_editor::{read_track_tags, TagEditPayload};
+use crate::utils::http::command_reply::CommandError;
 
 /// Demande l'annulation d'un lot en cours.
 ///
@@ -78,7 +79,8 @@ pub async fn write_tags_batch(
     pool: &SqlitePool,
     paths: Vec<String>,
     edit: TagEditPayload,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
+    injector::refuse_cue_tracks(paths.iter())?;
     // La préparation a lieu **une seule fois** pour tout le lot. La refaire par
     // fichier redécoderait et réencoderait la même image cinq cents fois.
     let tag_edit = prepare_shared_edit(edit).await?;
@@ -149,8 +151,9 @@ pub struct TagEditItem {
 pub async fn write_tags_each(
     pool: &SqlitePool,
     items: Vec<TagEditItem>,
-) -> Result<String, String> {
+) -> Result<String, CommandError> {
     let paths: Vec<String> = items.iter().map(|item| item.path.clone()).collect();
+    injector::refuse_cue_tracks(paths.iter())?;
 
     let prepared: std::collections::HashMap<String, TagEdit> =
         tokio::task::spawn_blocking(move || {

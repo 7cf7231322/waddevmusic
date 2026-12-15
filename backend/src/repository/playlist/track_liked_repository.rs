@@ -132,6 +132,22 @@ impl TrackLikedRepository {
             .map(|_| ())
     }
 
+    /// Les J'aime de `from`, de chaque profil, donnés aussi à `to` ; ceux de `to` ne changent pas.
+    pub async fn copy_likes<'e, E>(exec: E, from: &str, to: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query(
+            "INSERT OR IGNORE INTO track_liked (profil_id, path, library_cache_id, source_id, created_at)
+             SELECT profil_id, ?2, (SELECT id FROM library_cache WHERE path = ?2), source_id, created_at FROM track_liked WHERE path = ?1",
+        )
+        .bind(from)
+        .bind(to)
+        .execute(exec)
+        .await
+        .map(|_| ())
+    }
+
 }
 
 #[cfg(test)]

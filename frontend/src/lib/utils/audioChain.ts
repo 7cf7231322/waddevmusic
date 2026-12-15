@@ -2,6 +2,7 @@
 // l'onglet. Pastilles et détail repris de la 0.4 (helper/audio/audioChain),
 // ramenés à ce que le navigateur sait faire : il décode, le système mixe.
 
+import { isCueTrack } from "$lib/utils/trackPath";
 import type { TrackListRow } from "$lib/types/response/library";
 
 /** Teintes des pastilles du lecteur, indépendantes de la pochette. */
@@ -13,12 +14,13 @@ export const TEINTE = {
     neutre: "bg-(--lc-survol) border-(--lc-trait) text-(--lc-tx2)",
 };
 
-export type PipelineMode = "shared" | "transcoded" | "dsd";
+export type PipelineMode = "shared" | "transcoded" | "cue" | "dsd";
 
 /** État de la chaîne : neutre si le fichier arrive tel quel, ambre s'il est converti. */
 export const CHAINE: Record<PipelineMode, { cle: string; desc: string; teinte: string; point: string }> = {
     shared: { cle: "pipeline.badge_shared", desc: "pipeline.shared_desc", teinte: TEINTE.neutre, point: "bg-(--lc-mu2)" },
     transcoded: { cle: "server.badge_transcoded", desc: "server.transcoded_desc", teinte: TEINTE.ambre, point: "bg-amber-500 dark:bg-amber-400" },
+    cue: { cle: "server.badge_transcoded", desc: "server.cue_desc", teinte: TEINTE.ambre, point: "bg-amber-500 dark:bg-amber-400" },
     dsd: { cle: "pipeline.badge_dsd_pcm", desc: "pipeline.dsd_pcm_desc", teinte: TEINTE.ambre, point: "bg-amber-500 dark:bg-amber-400" },
 };
 
@@ -28,8 +30,9 @@ const NATIVE = ["flac", "wav", "wave", "mp3", "aac", "vorbis", "ogg", "opus"];
 
 export const isDsd = (format: string | null | undefined) => DSD.includes((format ?? "").toUpperCase());
 
-/** Le serveur transcode-t-il ce morceau pour le navigateur ? */
-export function isTranscoded(track: Pick<TrackListRow, "audio_format" | "extension" | "bits_per_sample">): boolean {
+/** Le serveur transcode-t-il ce morceau pour le navigateur ? Toujours pour une piste de feuille CUE. */
+export function isTranscoded(track: Pick<TrackListRow, "path" | "audio_format" | "extension" | "bits_per_sample">): boolean {
+    if (isCueTrack(track.path)) return true;
     const format = (track.audio_format ?? track.extension ?? "").toLowerCase();
     return !NATIVE.includes(format) || (track.bits_per_sample ?? 0) > 24;
 }
@@ -37,6 +40,7 @@ export function isTranscoded(track: Pick<TrackListRow, "audio_format" | "extensi
 export function pipelineMode(track: TrackListRow | null): PipelineMode | null {
     if (!track) return null;
     if (isDsd(track.audio_format)) return "dsd";
+    if (isCueTrack(track.path)) return "cue";
     return isTranscoded(track) ? "transcoded" : "shared";
 }
 

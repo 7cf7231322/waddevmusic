@@ -33,7 +33,7 @@ impl Default for AudioFile {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum AudioFormat {
     MP3,
     FLAC,

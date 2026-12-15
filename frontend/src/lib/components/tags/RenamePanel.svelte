@@ -29,6 +29,7 @@
         empty: $t("msg.nom_vide"),
         known_in_library: $t("msg.deja_dans_la_bibliotheque"),
         sacd_image_track: $t("msg.piste_image_sacd"),
+        cue_track: $t("msg.piste_cue"),
     };
 
     let pattern = $state(PRESETS[0]);

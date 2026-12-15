@@ -13,7 +13,8 @@ use crate::repository::library::library_files_repository::LibraryFilesRepository
 use crate::repository::library::track_path_repository::TrackPathRepository;
 use crate::service::library::album_folder::album_root;
 use crate::service::library::album_merge::recount_library;
-use crate::service::library::scan_analysis::modified_secs;
+use crate::service::library::scan_analysis::{audio_stamp, modified_secs};
+use crate::core::cue::virtual_path;
 use crate::utils::files::track_path;
 
 /// Un nouveau fichier sur le disque : chemin, taille, date (secondes, en texte).
@@ -22,7 +23,7 @@ type NewFile = (String, i64, Option<String>);
 /// Fichiers disparus et nouveaux de même taille et même date, quand chacun n'a qu'un seul vis-à-vis.
 /// Plusieurs candidats (copies identiques) : rien, on ne devine pas.
 fn pair_renames(missing: &[FileFingerprint], new: &[NewFile]) -> Vec<(FileFingerprint, String)> {
-    let key = |size: i64, date: &Option<String>| date.clone().map(|d| (size, d));
+    let key = |size: i64, date: &Option<String>| date.as_deref().map(|d| (size, audio_stamp(d).to_string()));
     let mut gone: HashMap<(i64, String), Vec<&FileFingerprint>> = HashMap::new();
     for f in missing {
         if let Some(k) = key(f.size, &f.modified_at) {
@@ -43,15 +44,15 @@ fn pair_renames(missing: &[FileFingerprint], new: &[NewFile]) -> Vec<(FileFinger
         .collect()
 }
 
-/// Les pistes d'une image SACD ont toutes la taille et la date de l'image : rapprochées une
-/// à une, elles seraient ambiguës. Chaque image disparue est donc représentée par une seule
+/// Les pistes d'une image SACD ont toutes la taille et la date de l'image (celles d'une feuille
+/// CUE, leur part du fichier) : rapprochées une à une, elles seraient ambiguës. Chaque image disparue est donc représentée par une seule
 /// empreinte, à son chemin sur le disque et sans tags (taille et date suffisent) ; ses pistes
 /// sont rendues à part, par image.
 fn group_images(missing: Vec<FileFingerprint>) -> (Vec<FileFingerprint>, HashMap<String, Vec<FileFingerprint>>) {
     let mut files = Vec::new();
     let mut images: HashMap<String, Vec<FileFingerprint>> = HashMap::new();
     for f in missing {
-        if track_path::is_image_track(&f.path) {
+        if track_path::is_virtual(&f.path) {
             images.entry(track_path::fs_path(&f.path).to_string()).or_default().push(f);
         } else {
             files.push(f);
@@ -59,9 +60,10 @@ fn group_images(missing: Vec<FileFingerprint>) -> (Vec<FileFingerprint>, HashMap
     }
     for (image, tracks) in &images {
         let first = &tracks[0];
+        let cue = virtual_path::is_virtual(&first.path);
         files.push(FileFingerprint {
             path: image.clone(),
-            size: first.size,
+            size: if cue { tracks.iter().map(|t| t.size).sum() } else { first.size },
             modified_at: first.modified_at.clone(),
             title: None,
             artist: None,
@@ -72,15 +74,15 @@ fn group_images(missing: Vec<FileFingerprint>) -> (Vec<FileFingerprint>, HashMap
     (files, images)
 }
 
-/// Un rapprochement confirmé dont l'ancien chemin est une image SACD : un couple par piste,
-/// vers la même piste de la nouvelle image.
+/// Un rapprochement confirmé dont l'ancien chemin porte plusieurs pistes (image SACD, feuille
+/// CUE) : un couple par piste, vers la même piste du nouveau fichier.
 fn expand_images(pairs: Vec<(FileFingerprint, String)>, images: &HashMap<String, Vec<FileFingerprint>>) -> Vec<(FileFingerprint, String)> {
     pairs
         .into_iter()
         .flat_map(|(old, new)| match images.get(&old.path) {
             Some(tracks) => tracks
                 .iter()
-                .map(|t| (t.clone(), track_path::library_path(&new, track_path::split(&t.path).1)))
+                .map(|t| (t.clone(), track_path::moved(&t.path, &new)))
                 .collect(),
             None => vec![(old, new)],
         })
@@ -151,7 +153,7 @@ pub async fn relink_renamed(
     let known = LibraryFilesRepository::find_fingerprints(pool, library_id)
         .await
         .map_err(|e| format!("Fichiers connus : {e}"))?;
-    // Sur le disque : une image SACD est connue dès qu'une de ses pistes l'est.
+    // Sur le disque : un fichier à plusieurs pistes est connu dès qu'une d'elles l'est.
     let all_known: HashSet<String> = LibraryFilesRepository::find_paths_by_library(pool, library_id)
         .await
         .map_err(|e| format!("Fichiers connus : {e}"))?
@@ -215,7 +217,7 @@ pub async fn remove_missing_files(
         .await
         .map_err(|e| format!("Fichiers connus : {e}"))?;
     let seen: HashSet<&str> = listed.iter().filter_map(|p| p.to_str()).collect();
-    // Une piste d'image SACD est là tant que son image l'est (le scan retire lui-même les
+    // Une piste d'image SACD ou de feuille CUE est là tant que son fichier l'est (le scan retire lui-même les
     // pistes qu'une image relue n'a plus).
     let gone: Vec<(String, String)> = known
         .into_iter()

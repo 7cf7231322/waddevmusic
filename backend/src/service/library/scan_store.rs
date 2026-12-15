@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::query::track::track_list_row::TrackListRow;
 use crate::repository::library::library_files_repository::LibraryFilesRepository;
 use crate::repository::library::library_track_repository::LibraryTrackRepository;
+use crate::service::library::cue_store;
 use crate::service::library::sacd_image::reconcile_image;
 use crate::service::library::scan_analysis::{FolderCovers, ScanIndex, Step, analyse_file_sync};
 use crate::service::library::track_store::save_analysed_to_db;
@@ -17,11 +18,11 @@ const IGNORED_REASON: &str = "pas une image SACD";
 /// Ce que l'écriture d'un fichier du disque a donné.
 #[derive(Default)]
 pub(super) struct Stored {
-    /// Ses morceaux (un par piste pour une image SACD).
+    /// Ses morceaux (un par piste pour une image SACD ou une feuille CUE).
     pub(super) views: Vec<TrackListRow>,
     /// Morceaux nouveaux en bibliothèque.
     pub(super) added: usize,
-    /// Pistes d'image SACD retirées : albums et compteurs à refaire.
+    /// Pistes d'image SACD ou de feuille CUE retirées : albums et compteurs à refaire.
     pub(super) removed: usize,
     /// Analyse ou écriture refusée.
     pub(super) errors: Vec<String>,
@@ -56,7 +57,7 @@ pub(super) async fn store_file(
             }
             // Fichier en base sans morceau : incohérence, on le réanalyse.
             stored.views.clear();
-            analyse_file_sync(file, covers_dir, covers)
+            analyse_file_sync(file, index, covers_dir, covers)
         }
         Step::Analyse(result) => result,
         Step::StillIgnored => return stored,
@@ -89,6 +90,24 @@ pub(super) async fn store_file(
         {
             tracing::warn!("⚠️ Trace de l'image écartée {} non retirée : {}", file_name, e);
         }
+    }
+
+    // Fichier découpé par une feuille CUE, ou qui l'était : ses pistes remplacent d'un bloc ce qu'il avait.
+    if let Some(audio) = file.to_str().filter(|p| !track_path::is_image_file(p))
+        && (index.has_cue_tracks(audio) || analyses.iter().any(|a| track_path::is_virtual(&a.path)))
+    {
+        match cue_store::store(tx, library_id, library_dir_id, audio, analyses).await {
+            Ok(done) => {
+                stored.added += done.tracks.iter().filter(|(_, new_one)| *new_one).count();
+                stored.removed += done.removed;
+                stored.views.extend(done.tracks.into_iter().map(|(track, _)| track));
+            }
+            Err(e) => {
+                tracing::warn!("⚠️ DB ignoré {} : {}", file_name, e);
+                stored.errors.push(e);
+            }
+        }
+        return stored;
     }
 
     for analysis in analyses {

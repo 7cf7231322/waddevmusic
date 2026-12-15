@@ -19,7 +19,7 @@ use karbon_audio::streaming::{ClientFormats, StreamFormat, StreamOptions};
 
 use crate::core::dlna_server::content_directory::didl::{DLNA_FEATURES, DLNA_TRANSCODED};
 use crate::core::dlna_server::http::time_seek;
-use crate::utils::files::track_path::{is_image_track, track_ref};
+use crate::utils::files::track_path::{is_virtual, track_ref};
 use crate::utils::http::audio_response::audio_response;
 use crate::core::dlna_server::http::router::AppState;
 use crate::core::dlna_server::library::provider::CoverKind;
@@ -51,7 +51,7 @@ pub async fn stream_media(
     let converted = match requested {
         Some("flac") => Some(StreamFormat::Flac),
         Some("wav") => Some(StreamFormat::Wav),
-        _ if is_image_track(&library_path) => Some(StreamFormat::Flac),
+        _ if is_virtual(&library_path) => Some(StreamFormat::Flac),
         _ => None,
     };
     if let Some(format) = converted {

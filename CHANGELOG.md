@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-15
+
+### Added
+
+- Albums in a single file with a CUE sheet (#105): an album ripped to one FLAC, Opus, WAV, MP3
+  or DSD file is now listed and played track by track. The sheet can be a `.cue` file next to
+  the audio or embedded in its tags. Each track has its own title, artist and duration, and
+  works in playlists, favorites and play counts. Browsers, apps, Subsonic clients, DLNA devices
+  and downloads receive only the passage of the track, as FLAC, with no further loss. The
+  original file is never cut nor modified: its tags and its name cannot be changed from the
+  tracks. A corrected, added or removed sheet is picked up by the next scan. Albums already in
+  the library are split by the next automatic or manual scan, without reading everything again:
+  their tracks take their place in playlists and keep their rating and likes. Exported `.m3u`
+  and `.m3u8` playlists point to the passage of each track (start and end times for VLC), and
+  RustMusic finds the same tracks when importing them. Thanks to @pdg-31415 for the idea.
+
 ## [0.5.14] - 2026-12-15
 
 ### Added
@@ -584,7 +600,8 @@ The version number follows the desktop app it grows out of.
 - Remote access guide (Tailscale, Cloudflare Tunnel, HTTPS reverse proxy with
   `TRUSTED_PROXIES`).
 
-[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.14...HEAD
+[Unreleased]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.15...HEAD
+[0.5.15]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.14...v0.5.15
 [0.5.14]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.13...v0.5.14
 [0.5.13]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.12...v0.5.13
 [0.5.12]: https://github.com/larevuegeek/rustmusic-server/compare/v0.5.11...v0.5.12

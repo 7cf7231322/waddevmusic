@@ -12,6 +12,8 @@ use karbon_audio::library::{LibraryTrack, scan_file};
 use karbon_audio::metadata::read_track_metadata;
 use karbon_audio::tags::{PictureKind, TagKey};
 
+use crate::core::cue::sheets::CueSheets;
+use crate::core::cue::{split, virtual_path};
 use crate::entity::audio::audio_file::{AudioFile, AudioFormat};
 use crate::entity::audio::audio_tags::{AttachedImage, AudioTags, ImageType};
 use crate::utils::files::track_path;
@@ -29,7 +31,7 @@ impl AudioAnalyser {
 
     /// Propriétés et tags d'un morceau, avec sa pochette intégrée. `path` est un chemin
     /// de bibliothèque : un fichier, ou une piste d'image SACD (`album.iso#sacd:stereo/3`),
-    /// dont seule cette piste est lue.
+    /// dont seule cette piste est lue, ou une piste de feuille CUE (`album.flac#cue/3`).
     pub fn analyse_for_import(path: &Path) -> Result<AudioFile, String> {
         let library_path = path.to_string_lossy();
         let (file, track) = track_path::split(&library_path);
@@ -38,6 +40,11 @@ impl AudioAnalyser {
             let modified = std::fs::metadata(file).ok().and_then(|m| m.modified().ok());
             let record = LibraryTrack::from_metadata(file, track, metadata, modified);
             return Ok(image_track_file(&record));
+        }
+
+        if let Some((audio, number)) = virtual_path::parse(&library_path) {
+            let whole = Self::analyse_for_import(Path::new(audio))?;
+            return split::find(whole, &CueSheets::beside(Path::new(audio)), number).ok_or_else(|| format!("piste absente de la feuille CUE : {library_path}"));
         }
 
         let track = scan_file(path)

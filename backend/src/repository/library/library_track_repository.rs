@@ -324,6 +324,19 @@ impl LibraryTrackRepository {
             .flatten())
     }
 
+    /// La note de `from`, donnée à `to` s'il n'en a pas.
+    pub async fn copy_rating<'e, E>(exec: E, from: &str, to: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("UPDATE library_tracks SET rating = (SELECT rating FROM library_tracks WHERE id = ?1) WHERE id = ?2 AND rating IS NULL")
+            .bind(from)
+            .bind(to)
+            .execute(exec)
+            .await
+            .map(|_| ())
+    }
+
     pub async fn update_rating<'e, E>(
         exec: E,
         track_id: &str,

@@ -10,6 +10,7 @@
     import { serverPanel } from "$lib/stores/ui/panels.store";
     import { minutesSeconds } from "$lib/utils/audioChain";
     import { motion } from "$lib/utils/motion";
+    import { fileLabel } from "$lib/utils/trackPath";
     import type { TrackListRow } from "$lib/types/response/library";
     import type { AudioSpec, HardwareFormat, HardwareSample, LocalSnapshot, PlaybackChain } from "$lib/types/response/output";
 
@@ -96,7 +97,7 @@
         command("/seek", "PUT", { seconds: ratio * status.duration_seconds });
     }
 
-    const name = (path: string) => rows.get(path)?.title ?? path.split(/[\\/]/).pop() ?? path;
+    const name = (path: string) => rows.get(path)?.title ?? fileLabel(path);
     const ib = "w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors text-(--lc-ic-fort) hover:bg-(--lc-survol)";
 </script>
 

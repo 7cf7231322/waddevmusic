@@ -35,13 +35,12 @@ use axum::response::Response;
 use karbon::error::AppError;
 use karbon::http::AppState;
 use karbon::security::AuthGuard;
-use karbon_audio::decoder::TrackId;
-use karbon_audio::library::TrackRef;
 use karbon_audio::streaming::{StreamFormat, StreamOptions};
 
 use crate::controller::auth::user_id;
 use crate::repository::library::library_access_repository::LibraryAccessRepository;
-use crate::utils::files::track_path::{is_image_track, track_ref};
+use crate::core::cue::virtual_path;
+use crate::utils::files::track_path::{fs_path, is_image_track, track_ref};
 use crate::utils::http::audio_response::{audio_response, client_formats, download_response, lossy_bitrate};
 use crate::request::stream::stream::{DownloadQuery, StreamQuery};
 use crate::utils::http::api_error::ApiResult;
@@ -106,8 +105,6 @@ impl StreamController {
             Some(_) => return Err(CommandError::invalid("download_format_unknown", "Format de téléchargement : original, auto, flac ou aac.").into()),
         };
         let track = track_ref(&path);
-        // Une piste d'image SACD n'existe pas en fichier : elle se télécharge convertie.
-        let format = if format == StreamFormat::Original && is_image_track(&path) { StreamFormat::Auto } else { format };
         let client = client_formats(&headers, query.codecs.as_deref());
 
         let options = StreamOptions {
@@ -116,8 +113,8 @@ impl StreamController {
             ..StreamOptions::default()
         };
 
-        let mut response = download_response(track.clone(), options, &client, &headers, Some(track_id)).await?;
-        let name = download_name(&track, response.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or(""));
+        let mut response = download_response(track, options, &client, &headers, Some(track_id)).await?;
+        let name = download_name(&path, response.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or(""));
         if let Ok(value) = HeaderValue::from_str(&content_disposition(&name)) {
             response.headers_mut().insert(CONTENT_DISPOSITION, value);
         }
@@ -125,18 +122,23 @@ impl StreamController {
     }
 }
 
-/// Nom du fichier téléchargé : celui d'origine (avec le numéro de la piste pour une
-/// image SACD), et l'extension du format servi quand il a été converti.
-fn download_name(track: &TrackRef, served_mime: &str) -> String {
-    let stem = track.path.file_stem().and_then(|s| s.to_str()).unwrap_or("morceau");
-    let stem = if track.track == TrackId::WHOLE { stem.to_string() } else { format!("{stem} - {:02}", track.track.number) };
+/// Nom du fichier téléchargé : celui d'origine (avec le numéro de la piste pour une image
+/// SACD ou une feuille CUE), et l'extension du format servi quand il a été converti.
+pub(crate) fn download_name(path: &str, served_mime: &str) -> String {
+    let file = std::path::Path::new(fs_path(path));
+    let number = match virtual_path::parse(path) {
+        Some((_, number)) => Some(number),
+        None => is_image_track(path).then(|| u32::from(track_ref(path).track.number)),
+    };
+    let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("morceau");
+    let stem = number.map_or_else(|| stem.to_string(), |n| format!("{stem} - {n:02}"));
     let converted = match served_mime {
         "audio/flac" => Some("flac"),
         "audio/wav" => Some("wav"),
         "audio/aac" => Some("aac"),
         _ => None,
     };
-    let original = track.path.extension().and_then(|e| e.to_str());
+    let original = file.extension().and_then(|e| e.to_str());
     match (converted, original) {
         (Some(extension), Some(original)) if original.eq_ignore_ascii_case(extension) => format!("{stem}.{original}"),
         (Some(extension), _) => format!("{stem}.{extension}"),
@@ -161,14 +163,14 @@ mod tests {
 
     #[test]
     fn download_names_keep_the_title() {
-        let file = TrackRef::from("/music/Neneh Cherry/04 - Trouble Man.flac");
-        assert_eq!(download_name(&file, "audio/flac"), "04 - Trouble Man.flac");
-        assert_eq!(download_name(&file, "audio/aac"), "04 - Trouble Man.aac");
-        let dsd = TrackRef::from("/music/Album/01 Intro.dsf");
-        assert_eq!(download_name(&dsd, "audio/x-dsd"), "01 Intro.dsf");
-        assert_eq!(download_name(&dsd, "audio/flac"), "01 Intro.flac");
-        let image = crate::utils::files::track_path::track_ref("/sacd/Kind of Blue.iso#sacd:stereo/3");
-        assert_eq!(download_name(&image, "audio/flac"), "Kind of Blue - 03.flac");
+        let file = "/music/Neneh Cherry/04 - Trouble Man.flac";
+        assert_eq!(download_name(file, "audio/flac"), "04 - Trouble Man.flac");
+        assert_eq!(download_name(file, "audio/aac"), "04 - Trouble Man.aac");
+        let dsd = "/music/Album/01 Intro.dsf";
+        assert_eq!(download_name(dsd, "audio/x-dsd"), "01 Intro.dsf");
+        assert_eq!(download_name(dsd, "audio/flac"), "01 Intro.flac");
+        assert_eq!(download_name("/sacd/Kind of Blue.iso#sacd:stereo/3", "audio/flac"), "Kind of Blue - 03.flac");
+        assert_eq!(download_name("/m/Orbite.opus#cue/12", "audio/flac"), "Orbite - 12.flac");
     }
 
     #[test]

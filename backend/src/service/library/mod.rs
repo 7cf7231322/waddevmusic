@@ -8,6 +8,8 @@ pub mod artist_portrait;
 pub mod artist_split;
 pub mod catalog;
 pub mod composer;
+pub mod cue_bounds;
+pub mod cue_store;
 pub mod folder_browse;
 pub mod folder_preview;
 pub mod folder_watch;
@@ -30,3 +32,6 @@ pub mod scan_store;
 pub mod search_service;
 pub mod track_facets;
 pub mod track_store;
+
+#[cfg(test)]
+mod cue_tests;

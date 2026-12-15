@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 
+use crate::core::cue::virtual_path;
 use crate::core::tag_pattern::pattern::{self, PatternError};
 use crate::core::tag_pattern::planner::{self, FileInput, Mode, PlanIssue, PlannedMove};
 use crate::repository::library::library_dirs_repository::LibraryDirRepository;
@@ -98,14 +99,22 @@ fn file_name(path: &str) -> String {
     path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
 }
 
-/// Nom affiché d'un chemin de bibliothèque : `album.iso [stereo/3]` pour une piste d'image SACD.
+/// Nom affiché d'un chemin de bibliothèque : `album.iso [stereo/3]` pour une piste d'image SACD,
+/// `album.flac [03]` pour une piste de feuille CUE.
 fn display_name(path: &str) -> String {
+    if let Some((file, number)) = virtual_path::parse(path) {
+        return format!("{} [{number:02}]", file_name(file));
+    }
     let (file, track) = track_path::split(path);
     if track_path::is_image_track(path) { format!("{} [{track}]", file_name(file)) } else { file_name(path) }
 }
 
-/// Une piste d'image SACD n'a pas de fichier à elle : elle reste où elle est, bloquée.
-fn image_track_view(path: &str) -> MoveView {
+/// Une piste d'image SACD ou de feuille CUE n'a pas de fichier à elle : elle reste où elle est, bloquée.
+fn virtual_track_view(path: &str) -> MoveView {
+    let (issue, reason) = match virtual_path::is_virtual(path) {
+        true => ("cue_track", move_service::CUE_TRACK_MOVE),
+        false => ("sacd_image_track", move_service::IMAGE_TRACK_MOVE),
+    };
     MoveView {
         from: path.to_string(),
         from_name: display_name(path),
@@ -113,9 +122,9 @@ fn image_track_view(path: &str) -> MoveView {
         to_name: display_name(path),
         unchanged: false,
         blocked: true,
-        issues: vec!["sacd_image_track".to_string()],
+        issues: vec![issue.to_string()],
         missing: Vec::new(),
-        reason: Some(move_service::IMAGE_TRACK_MOVE.to_string()),
+        reason: Some(reason.to_string()),
     }
 }
 
@@ -150,9 +159,9 @@ pub async fn preview_rename(
         return Err("Aucun dossier de destination.".to_string());
     }
 
-    // Les pistes d'images SACD ne se renomment pas : hors du plan, montrées bloquées.
+    // Les pistes d'images SACD et de feuilles CUE ne se renomment pas : hors du plan, montrées bloquées.
     let (images, files): (Vec<RenameInput>, Vec<RenameInput>) =
-        files.into_iter().partition(|f| track_path::is_image_track(&f.path));
+        files.into_iter().partition(|f| track_path::is_virtual(&f.path));
 
     let inputs: Vec<FileInput> = files
         .iter()
@@ -221,7 +230,7 @@ pub async fn preview_rename(
                 .unwrap_or_default(),
             reason: None,
         })
-        .chain(images.iter().map(|f| image_track_view(&f.path)))
+        .chain(images.iter().map(|f| virtual_track_view(&f.path)))
         .collect();
 
     let moves: Vec<MoveView> = moves;

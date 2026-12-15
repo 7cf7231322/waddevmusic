@@ -128,7 +128,7 @@ fn label(row: &TrackRow) -> String {
     }
     // Sans titre, le nom du fichier est la seule prise qu'on ait — et c'est
     // précisément le cas des morceaux qu'on vient corriger.
-    row.path
+    crate::utils::files::track_path::fs_path(&row.path)
         .rsplit(['/', '\\'])
         .next()
         .unwrap_or(&row.path)

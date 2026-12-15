@@ -142,12 +142,9 @@ impl LocalOutputService {
             return Ok(player);
         }
         let options = Self::settings(pool).await.player_options();
-        // Les radios passent par le serveur : le lecteur lui demande leur flux.
-        let sources = super::local_radio::sources();
-        let player = tokio::task::spawn_blocking(move || match sources {
-            Some(sources) => AudioPlayer::with_sources(options, sources),
-            None => AudioPlayer::with_options(options),
-        })
+        // Les radios et les pistes CUE passent par le serveur : le lecteur lui demande leur flux.
+        let sources = super::track_sources::provider();
+        let player = tokio::task::spawn_blocking(move || AudioPlayer::with_sources(options, sources))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("Sortie audio indisponible : {e}"))?;

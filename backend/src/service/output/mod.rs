@@ -4,6 +4,7 @@ mod local_output_service;
 pub mod local_radio;
 mod network_output_service;
 pub mod network_player;
+mod track_sources;
 
 pub use local_output_service::{LocalOutputService, LocalOutputSettings};
 pub use network_output_service::NetworkOutputService;

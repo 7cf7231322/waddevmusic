@@ -19,6 +19,8 @@ use karbon_audio::streaming::{StreamFormat, StreamOptions};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
+use crate::controller::stream::download_name;
+use crate::core::cue::virtual_path;
 use crate::service::library::{catalog, genre_mix, library_management, search_service};
 use crate::service::scrobble::scrobble_accounts;
 use crate::service::playlist::{playlist_service, playlist_view};
@@ -28,7 +30,8 @@ use crate::query::track::track_list_row::TrackListRow;
 use crate::repository::library::library_access_repository::LibraryAccessRepository;
 use crate::repository::subsonic::{SubsonicCredential, SubsonicRepository};
 use crate::service::subsonic::subsonic_service::{Params, SubsonicError, authenticate, respond};
-use crate::utils::http::audio_response::{audio_response, lossy_bitrate};
+use crate::utils::files::track_path;
+use crate::utils::http::audio_response::{audio_response, download_response, lossy_bitrate};
 use crate::utils::library::thumbnail_helper::resolve_thumbnail;
 
 type Outcome = Result<Value, SubsonicError>;
@@ -71,8 +74,12 @@ fn as_kbps(bitrate: i32) -> i32 {
 
 /// Le flux Subsonic suit la règle d'un navigateur : FLAC et WAVE jusqu'à 24 bits, MP3,
 /// AAC, Vorbis et Opus partent tels quels, le reste (DSD, SACD, ALAC, APE, WMA…) en FLAC.
-/// Dit d'après la fiche (format, profondeur), sans rouvrir le fichier.
+/// Dit d'après la fiche (format, profondeur), sans rouvrir le fichier. Une piste de feuille
+/// CUE n'est qu'un passage : toujours convertie.
 fn served_as_is(row: &TrackListRow) -> bool {
+    if track_path::is_virtual(&row.path) {
+        return false;
+    }
     let up_to_24 = row.bits_per_sample.is_none_or(|bits| bits <= 24);
     match row.audio_format.as_deref() {
         Some("FLAC" | "WAV") => up_to_24,
@@ -82,7 +89,7 @@ fn served_as_is(row: &TrackListRow) -> bool {
     }
 }
 
-fn song(row: &TrackListRow) -> Value {
+pub(crate) fn song(row: &TrackListRow) -> Value {
     let suffix = row.extension.trim_start_matches('.').to_ascii_lowercase();
     let mut song = json!({
         "id": format!("tr-{}", row.id),
@@ -105,7 +112,8 @@ fn song(row: &TrackListRow) -> Value {
         }
     };
     // Converti au fil de l'eau : le client doit savoir ce qu'il recevra vraiment.
-    if !served_as_is(row) {
+    let cue = virtual_path::is_virtual(&row.path);
+    if !cue && !served_as_is(row) {
         put("transcodedSuffix", json!("flac"));
         put("transcodedContentType", json!("audio/flac"));
     }
@@ -129,6 +137,13 @@ fn song(row: &TrackListRow) -> Value {
     }
     if row.favorite {
         put("starred", json!(row.updated_at.to_rfc3339()));
+    }
+    if cue {
+        // Aucun fichier d'origine : un FLAC, de taille inconnue, au nom propre à la piste.
+        put("suffix", json!("flac"));
+        put("contentType", json!("audio/flac"));
+        put("path", json!(download_name(&row.path, "audio/flac")));
+        map.remove("size");
     }
     song
 }
@@ -211,7 +226,9 @@ async fn owned_track(pool: &SqlitePool, caller: &Caller, id: &str) -> Result<Tra
 fn lossy_target(params: &Params, track: &TrackListRow) -> Option<u32> {
     let max = params.get("maxBitRate").and_then(|value| value.parse::<u32>().ok()).filter(|&max| max > 0);
     let wants_lossy = params.get("format").is_some_and(|format| matches!(format, "aac" | "mp3" | "opus" | "ogg" | "m4a"));
-    let source_kbps = track.bitrate.map(as_kbps).filter(|&b| b > 0);
+    // Une piste CUE avec perte part en FLAC : le débit du fichier ne dit plus celui du flux.
+    let decoded = virtual_path::is_virtual(&track.path) && matches!(track.audio_format.as_deref(), Some("MP3" | "AAC" | "OGG" | "OPUS"));
+    let source_kbps = track.bitrate.map(as_kbps).filter(|&b| b > 0 && !decoded);
     match max {
         Some(max) if source_kbps.is_none_or(|source| source as u32 > max) => Some(lossy_bitrate(max)),
         Some(_) => None,
@@ -561,9 +578,13 @@ async fn dispatch(state: AppState, method: String, query: Option<String>, header
                 // Jamais en erreur : les envois ratés sont journalisés par le service.
                 let _ = scrobble_accounts::scrobble_now_playing(pool, caller.profile_id, track.path.clone()).await;
             }
-            audio_response(crate::utils::files::track_path::track_ref(&track.path), options, &karbon_audio::streaming::ClientFormats::browser(), &headers)
-                .await
-                .unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Lecture impossible").into_response())
+            let (source, client) = (track_path::track_ref(&track.path), karbon_audio::streaming::ClientFormats::browser());
+            // Sans fichier d'origine, le téléchargement part du cache : complet, avec sa taille.
+            let served = match method == "download" && track_path::is_virtual(&track.path) {
+                true => download_response(source, options, &client, &headers, Some(track.id.clone())).await,
+                false => audio_response(source, options, &client, &headers).await,
+            };
+            served.unwrap_or_else(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Lecture impossible").into_response())
         }
         "getCoverArt" => cover(&state, &caller, &params).await.unwrap_or_else(|error| respond(json_format, Err(error))),
         _ => respond(json_format, call(&state, &caller, &method, &params).await),

@@ -17,6 +17,7 @@
     import { tagWorkshop } from "$lib/stores/library/tagWorkshop.store";
     import { player } from "$lib/stores/player/player.store";
     import { guessTagsFromPath, type PathGuess } from "$lib/utils/pathTags";
+    import { fileLabel, isCueTrack, splitPath } from "$lib/utils/trackPath";
     import type { LibraryDir, TrackListRow } from "$lib/types/response/library";
     import type { TagField, WorkshopTrack } from "$lib/types/response/tags";
 
@@ -38,9 +39,9 @@
     type Values = Record<Field, string>;
     type Sibling = { path: string; name: string; original: Values; title: string; track: string; on: boolean };
 
-    const sep = $derived(path.includes("\\") ? "\\" : "/");
-    const dir = $derived(path.slice(0, path.lastIndexOf(sep)));
-    const fileName = $derived(path.slice(path.lastIndexOf(sep) + 1));
+    const folderOf = (p: string) => splitPath(p).dossier.replace(/[\\/]$/, "");
+    const dir = $derived(folderOf(path));
+    const fileName = $derived(fileLabel(path));
 
     let loading = $state(true);
     let saving = $state(false);
@@ -71,13 +72,13 @@
         crumbs = (root ? dir.slice(root.replace(/[\\/]+$/, "").length) : dir).split(/[\\/]/).filter(Boolean).slice(-3);
 
         // Les fichiers posés à côté (pas ceux des sous-dossiers).
-        folderPaths = [path, ...(folder.result?.data ?? []).map((t) => t.path).filter((p) => p !== path && p.slice(0, p.lastIndexOf(sep)) === dir)].slice(0, 300);
+        folderPaths = [path, ...(folder.result?.data ?? []).map((t) => t.path).filter((p) => p !== path && folderOf(p) === dir)].slice(0, 300);
 
         const { result, error: e } = await sendJson<WorkshopTrack[]>("/api/tags/workshop", "POST", { paths: folderPaths });
         const tracks = new Map((result?.data ?? []).map((tr) => [tr.path, tr]));
         const self = tracks.get(path);
         if (e || !self?.readable) error = e ?? $t("msg.lecture_des_tags_impossible");
-        else if (!self.writable) error = $t("msg.format_non_reinscriptible");
+        else if (!self.writable) error = $t(isCueTrack(path) ? "msg.tags_piste_cue" : "msg.format_non_reinscriptible");
 
         // Ce morceau : son tag s'il existe, sinon la suggestion.
         const guess = guessTagsFromPath(path, roots);
@@ -102,7 +103,7 @@
             .map((tr) => {
                 const v = valuesOf(tr.tags);
                 const g = guessTagsFromPath(tr.path, roots);
-                return { path: tr.path, name: tr.path.slice(tr.path.lastIndexOf(sep) + 1), original: v, title: v.title || g.title || "", track: v.track_number || g.track_number || "", on: true };
+                return { path: tr.path, name: fileLabel(tr.path), original: v, title: v.title || g.title || "", track: v.track_number || g.track_number || "", on: true };
             })
             .sort((a, b) => (Number(a.track) || 999) - (Number(b.track) || 999) || a.name.localeCompare(b.name));
         loading = false;

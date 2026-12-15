@@ -49,6 +49,15 @@ pub struct LibraryFileCreate {
     pub last_verified_at: Option<DateTime<Utc>>,
 }
 
+/// Une ligne d'un fichier audio : le fichier entier, ou une piste de sa feuille CUE.
+#[derive(Debug, Clone, FromRow)]
+pub struct AudioRow {
+    pub id: String,
+    pub path: String,
+    pub track_id: Option<String>,
+    pub album_id: Option<String>,
+}
+
 /// Ce qui reconnaît un fichier indexé sous un autre nom : taille, date, titre, artiste, durée.
 #[derive(Debug, Clone, FromRow)]
 pub struct FileFingerprint {

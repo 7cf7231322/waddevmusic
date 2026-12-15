@@ -5,6 +5,7 @@
 
     import { sendJson } from "$lib/api/json";
     import { minutesSeconds } from "$lib/utils/audioChain";
+    import { fileLabel } from "$lib/utils/trackPath";
 
     // Lecture sur l'appareil réseau choisi (UPnP/DLNA ou AirPlay) : état toutes les secondes.
     type Player = { device: { name: string; kind: string } | null; volume: number | null; radio: string | null; radio_title?: string | null; queue: string[]; index: number; playing: boolean; paused: boolean; position: number; duration: number };
@@ -17,7 +18,7 @@
     let error = $state<string | null>(null);
     let timer: ReturnType<typeof setInterval> | null = null;
 
-    const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
+    const name = fileLabel;
     const percent = $derived(player?.duration ? (player.position * 100) / player.duration : 0);
 
     async function refresh() {

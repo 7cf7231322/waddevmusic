@@ -1,6 +1,7 @@
 // Paroles trouvées sur LRCLIB, enregistrées à côté du fichier audio (.lrc, .lyricsfile.yaml).
 import { sendJson } from "$lib/api/json";
 import { settingsStore } from "$lib/stores/settings/settings.store";
+import { isCueTrack } from "$lib/utils/trackPath";
 import type { Lyrics } from "$lib/types/response/tags";
 
 export type LyricsSaved = { written: string[]; error: string | null };
@@ -18,7 +19,8 @@ export async function saveLyrics(path: string, format?: string): Promise<LyricsS
  * les mots de LRCLIB posés sur des paroles du fichier (#70), si le format garde les mots.
  */
 export async function autosaveLyrics(path: string, lyrics: Lyrics | null): Promise<LyricsSaved | null> {
-    if (!lyrics || settingsStore.get("lyrics_autosave") !== "true") return null;
+    // Une piste CUE n'a pas de fichier de paroles à elle.
+    if (!lyrics || isCueTrack(path) || settingsStore.get("lyrics_autosave") !== "true") return null;
     if (lyrics.source === "lrclib") return saveLyrics(path);
     if (lyrics.words_online && settingsStore.get("lyrics_save_format") !== "lrc") return saveLyrics(path);
     return null;

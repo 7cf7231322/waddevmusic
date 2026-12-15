@@ -9,7 +9,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use crate::service::playlist::playlist_service::tracks_of;
-use crate::core::playlist::m3u::{self, M3uEntry};
+use crate::core::playlist::m3u;
 use crate::repository::settings::settings_repository::SettingsRepository;
 
 pub const DIR_KEY: &str = "playlist_export_dir";
@@ -122,25 +122,17 @@ pub async fn run(pool: &SqlitePool) -> ExportReport {
         };
         let mut entries = Vec::with_capacity(tracks.len());
         for t in &tracks {
-            // Sans chemin, ou piste d'image SACD (illisible ailleurs) : laissé de côté.
-            let Some(path) = t.path.clone().filter(|p| !crate::utils::files::track_path::is_image_track(p)) else {
+            let Some(mut entry) = super::m3u_service::entry(pool, t).await else {
                 report.skipped += 1;
                 continue;
             };
-            let written_path = if opts.relative {
-                m3u::relative_path(&dir_str, &path).unwrap_or_else(|| {
-                    report.absolute += 1;
-                    path.clone()
-                })
-            } else {
-                path.clone()
-            };
-            let label = match (&t.artist_name, &t.title) {
-                (Some(a), Some(ti)) => format!("{a} - {ti}"),
-                (None, Some(ti)) => ti.clone(),
-                _ => Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-            };
-            entries.push(M3uEntry { path: written_path, duration: t.duration, label });
+            if opts.relative {
+                match m3u::relative_path(&dir_str, &entry.path) {
+                    Some(relative) => entry.path = relative,
+                    None => report.absolute += 1,
+                }
+            }
+            entries.push(entry);
         }
         report.playlists += 1;
         report.tracks += entries.len();
@@ -245,6 +237,20 @@ mod tests {
         sqlx::query("UPDATE playlists SET name = 'Voiture' WHERE id = 7").execute(&pool).await.unwrap();
         assert_eq!(run(&pool).await.written, 1);
         assert!(!file.exists() && dir.join("Voiture.m3u8").exists());
+
+        // Une piste CUE : son fichier, et le passage.
+        sqlx::query("INSERT INTO library_files (id, library_id, path, filename) VALUES ('f2', 1, ?, 'x')")
+            .bind(format!("{}#cue/2", music.join("Album.flac").display())).execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO library_tracks (id, library_id, file_id, title, title_normalized, duration) VALUES ('t2', 1, 'f2', 'Dérive', 'derive', 60)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO library_cache (path, extra_tags) SELECT path, '{\"cue\":{\"start\":150,\"end\":4650}}' FROM library_files WHERE id = 'f2'").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO playlist_items (playlist_id, library_track_id, sort_index) VALUES (7, 't2', 1)").execute(&pool).await.unwrap();
+        assert_eq!(run(&pool).await.tracks, 2);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("Voiture.m3u8")).unwrap(),
+            "#EXTM3U\n#EXTINF:305,Uprising\n../Muse/01 Uprising.flac\n\
+             #EXTINF:60,Dérive\n#EXTVLCOPT:start-time=2.000\n#EXTVLCOPT:stop-time=62.000\n#RUSTMUSIC-CUE:2\n../Muse/Album.flac\n"
+        );
 
         // Option coupée : fichier retiré.
         forget(&pool, 7).await;
