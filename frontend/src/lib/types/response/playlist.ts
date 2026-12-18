@@ -69,3 +69,24 @@ export type RecentFile = {
 // GET /api/libraries/sidebar/covers : les pochettes d'une collection
 // (`playlist:<id>`, `liked`, `recent`).
 export type CollectionCovers = { key: string; covers: string[] };
+
+/** Ce que le serveur rend pour une liste importée (miroir de M3uImport). */
+export type M3uImport = { name: string; playlist_id: number; added: number; missing: number };
+
+// Les listes .m3u, .m3u8 et .xspf trouvées pendant l'analyse (GET /api/found-playlists/{library}).
+export type FoundList = {
+    id: number;
+    name: string;
+    /** Chemin depuis le dossier de la bibliothèque. */
+    file: string;
+    total: number;
+    found: number;
+    covers: string[];
+    /** Laissée de côté lors d'un import précédent. */
+    refused: boolean;
+};
+
+/** `folder` : le dossier analysé ; vide s'il y en a plusieurs. */
+export type FoundLists = { folder: string | null; lists: FoundList[] };
+export type FoundNews = { count: number; folder: string | null };
+export type FoundImport = { imported: M3uImport[]; skipped: string[] };

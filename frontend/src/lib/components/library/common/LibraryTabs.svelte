@@ -9,6 +9,7 @@
   import { t } from "$lib/i18n/i18n";
   import { ongletCourant, rememberTab, tabLink, type LibraryTabKey } from "$lib/config/libraryTabs";
   import { readTabs, resolveTabs } from "$lib/config/libraryLayout";
+  import TabContextMenu from "$lib/components/ui/contextmenu/TabContextMenu.svelte";
   import { settingsStore } from "$lib/stores/settings/settings.store";
   import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
 
@@ -17,6 +18,13 @@
   const accueil = $derived(page.url.pathname === "/account");
   const courant = $derived(ongletCourant(page.url.pathname));
   const tabs = $derived(resolveTabs(readTabs($settingsStore.library_tabs)).filter((o) => libraryId != null || o.key === "playlists"));
+
+  // Clic droit : déplacer, masquer, organiser. `cle` nul : l'accueil.
+  let menu = $state<{ x: number; y: number; cle: LibraryTabKey | null } | null>(null);
+  function ouvrirMenu(e: MouseEvent, cle: LibraryTabKey | null) {
+    e.preventDefault();
+    menu = { x: e.clientX, y: e.clientY, cle };
+  }
 
   function navigateTab(key: LibraryTabKey) {
     if (libraryId != null) rememberTab(libraryId, key);
@@ -33,7 +41,7 @@
 <!-- Marge de 2 px : le défilement coupait le liseré de l'onglet actif au bord gauche. -->
 <nav class="flex items-center gap-1 md:gap-2 overflow-x-auto scrollbar-none min-w-0 p-0.5" aria-label={$t("nav.library")}>
   <!-- L'accueil d'abord : en mode « En haut », la barre latérale n'a plus de tuiles. -->
-  <button type="button" onclick={() => { goto("/account"); sidebarOpen.set(false); }} class="{onglet} {accueil ? actif : inactif}" aria-current={accueil ? "page" : undefined}>
+  <button type="button" onclick={() => { goto("/account"); sidebarOpen.set(false); }} oncontextmenu={(e) => ouvrirMenu(e, null)} class="{onglet} {accueil ? actif : inactif}" aria-current={accueil ? "page" : undefined}>
     <Icon icon="material-symbols:home-outline-rounded" width={14} />
     <span class="hidden sm:inline">{$t("nav.home")}</span>
   </button>
@@ -42,6 +50,7 @@
     <button
       type="button"
       onclick={() => navigateTab(tab.key)}
+      oncontextmenu={(e) => ouvrirMenu(e, tab.key)}
       class="{onglet} {courant === tab.key ? actif : inactif}"
       aria-current={courant === tab.key ? "page" : undefined}
       title={$t(tab.labelKey)}
@@ -51,3 +60,5 @@
     </button>
   {/each}
 </nav>
+
+{#if menu}<TabContextMenu {...menu} onclose={() => (menu = null)} />{/if}

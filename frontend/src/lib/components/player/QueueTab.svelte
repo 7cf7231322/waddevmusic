@@ -1,15 +1,19 @@
 <script lang="ts">
     // Onglet File du panneau de droite (#71) : le titre en cours, puis la suite, à réordonner
-    // par la poignée, à retirer, ou à vider. Le panneau (fond, sélecteur, fermer) est SidePanel.
+    // par la poignée, à retirer, ou à vider ; les précédents au-dessus, repliés (#111). Le panneau (fond, sélecteur, fermer) est SidePanel.
     import Icon from "@iconify/svelte";
+    import { tick } from "svelte";
 
     import { lang, t } from "$lib/i18n/i18n";
     import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
     import NowPlayingCard from "$lib/components/player/NowPlayingCard.svelte";
+    import QueuePast from "$lib/components/player/QueuePast.svelte";
     import PodcastQueueList from "$lib/components/player/PodcastQueueList.svelte";
     import StageToggle from "$lib/components/player/StageToggle.svelte";
+    import { queuePastOpen, toggleQueuePast } from "$lib/stores/ui/queuePast.store";
     import { stageShown } from "$lib/stores/ui/nowPlayingStage.store";
     import { player, playerTime } from "$lib/stores/player/player.store";
+    import { FollowCurrent } from "$lib/utils/followCurrent.svelte";
     import { minutesSeconds } from "$lib/utils/audioChain";
     import { listenDuration } from "$lib/utils/date";
 
@@ -39,6 +43,24 @@
     const LOT = 150;
     let affiches = $state(LOT);
     const visibles = $derived(upcoming.slice(0, affiches));
+
+    // ─── Titres précédents : quatre restent visibles au-dessus de celui en cours ───
+    const past = $derived(currentTrack && !$player.media ? currentIndex : 0);
+    const pastShown = $derived($queuePastOpen && past > 0);
+    const follow = new FollowCurrent(() => 4 * 66 + 20);
+    let pastWas: boolean | null = null;
+    $effect(() => {
+        void currentIndex;
+        const open = pastShown;
+        if (open) follow.place(pastWas === true, pastWas !== true);
+        else if (pastWas) follow.reset();
+        pastWas = open;
+    });
+
+    function playAt(index: number) {
+        player.jump(index);
+        if (pastShown) void tick().then(() => follow.place(true, true));
+    }
 
     // ─── Glisser-déposer par la poignée (elle capture le pointeur) ───
     let dragFrom = $state<number | null>(null);
@@ -109,10 +131,22 @@
     </div>
 </div>
 
-<div class="scrollbar-app relative flex-1 min-h-0 overflow-y-auto px-4 pb-16">
+{#if past > 0}
+    <button type="button" aria-expanded={$queuePastOpen} onclick={toggleQueuePast}
+            class="relative z-20 shrink-0 w-full h-11 px-6 flex items-center justify-between cursor-pointer border-b border-white/6 hover:bg-white/6 transition-colors">
+        <span class="flex items-center gap-2 text-white/70">
+            <span class="text-[11px] font-bold uppercase tracking-[0.15em]">{$t("queue_panel.past")}</span>
+            <Icon icon="lucide:chevron-down" width="14" class="transition-transform duration-200 {$queuePastOpen ? 'rotate-180' : ''}" />
+        </span>
+        <span class="text-[11px] font-semibold tabular-nums text-white/55">{$t(past > 1 ? "queue_panel.upcoming_n" : "queue_panel.upcoming_one").replace("{n}", past.toLocaleString($lang))}</span>
+    </button>
+{/if}
+
+<div bind:this={follow.box} onscroll={follow.scrolled} class="scrollbar-app relative flex-1 min-h-0 overflow-y-auto px-4 pb-16">
+    {#if pastShown}<QueuePast onplay={playAt} />{/if}
     <!-- Le panneau « En cours » à gauche montre déjà le morceau : la file commence à « À suivre ». -->
-    {#if hasCurrent && !$stageShown}
-        <div class="mt-4 mb-6 px-2">
+    {#if hasCurrent && (!$stageShown || pastShown)}
+        <div bind:this={follow.card} class="mt-4 mb-6 px-2">
             <NowPlayingCard variant="blur" />
         </div>
     {/if}
@@ -166,7 +200,7 @@
                         {i + 1}
                     </span>
 
-                    <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer" onclick={() => player.jump(toReal(i))} title={track.title}>
+                    <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer" onclick={() => playAt(toReal(i))} title={track.title}>
                         <span class="h-11 w-11 shrink-0 overflow-hidden rounded-sm bg-white/10 ring-1 ring-white/10 shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
                             <CoverImg path={track.thumbnail_path} alt={track.title} class="h-full w-full" />
                         </span>

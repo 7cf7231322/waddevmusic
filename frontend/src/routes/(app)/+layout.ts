@@ -9,6 +9,7 @@ import type { Library } from "$lib/types/response/library";
 import type { Playlist } from "$lib/types/response/playlist";
 import type { HttpResponse } from "$lib/types/common/http-response";
 import type { MeData } from "$lib/types/response/account";
+import { versions } from "$lib/stores/library/versions.store";
 import { settingsStore } from "$lib/stores/settings/settings.store";
 
 // Garde des pages account : pas de session valide → login.
@@ -54,6 +55,8 @@ export const load: LayoutLoad = async ({ fetch, parent, url, untrack, depends })
         sendJson<Playlist[]>("/api/playlists", "GET", undefined, fetch),
         settingsStore.load(fetch),
     ]);
+
+    void versions.load(fetch);
 
     return { me: result.data, libraries: libraries.result?.data ?? [], playlists: playlists.result?.data ?? [] };
 };

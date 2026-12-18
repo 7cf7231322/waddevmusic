@@ -63,4 +63,34 @@ impl LibraryAlbumArtistRepository {
     // DELETE ALL BY ALBUM
     // ----------------------------------------------------
 
+    /// Recopie les artistes d'un album sur un autre (ceux déjà présents sont gardés).
+    pub async fn copy_to_album<'e, E>(exec: E, from_album: &str, to_album: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query(
+            "INSERT OR IGNORE INTO library_album_artists (library_id, library_album_id, artist_id, role)
+             SELECT library_id, ?1, artist_id, role
+             FROM library_album_artists WHERE library_album_id = ?2",
+        )
+        .bind(to_album)
+        .bind(from_album)
+        .execute(exec)
+        .await
+        .map(|_| ())
+    }
+
+    /// Retire de l'album les artistes absents de cette liste.
+    pub async fn keep_only<'e, E>(exec: E, album_id: &str, artists: &[String]) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("DELETE FROM library_album_artists WHERE library_album_id = ? AND artist_id NOT IN (SELECT value FROM json_each(?))")
+            .bind(album_id)
+            .bind(serde_json::to_string(artists).unwrap_or_else(|_| "[]".into()))
+            .execute(exec)
+            .await
+            .map(|_| ())
+    }
+
 }

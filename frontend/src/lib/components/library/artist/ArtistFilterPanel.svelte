@@ -10,7 +10,7 @@
   import FilterPanel from "$lib/components/library/filters/FilterPanel.svelte";
   import FilterSection from "$lib/components/library/filters/FilterSection.svelte";
   import SizeSlider from "$lib/components/library/filters/SizeSlider.svelte";
-  import GenreChecklist from "$lib/components/library/filters/GenreChecklist.svelte";
+  import Checklist from "$lib/components/library/filters/Checklist.svelte";
   import DecadeChips from "$lib/components/library/filters/DecadeChips.svelte";
   import TierCards from "$lib/components/library/filters/TierCards.svelte";
   import FormatCards from "$lib/components/library/filters/FormatCards.svelte";
@@ -53,8 +53,8 @@
   // Curseur : le résumé compte les artistes que gardent les autres filtres.
   const steps = $derived(artistSizeSteps(Math.max(1, ...artists.map((a) => a.total_albums))));
   const retenus = $derived(artists.filter((a) => artistMatches(a, draft, avec(a), true)).sort((a, b) => b.total_albums - a.total_albums));
-  const gardes = $derived(retenus.filter((a) => a.total_albums >= draft.min).length);
-  const masques = $derived(retenus.filter((a) => a.total_albums < draft.min));
+  const masques = $derived(retenus.filter((a) => draft.min > 1 && a.total_albums < draft.min));
+  const gardes = $derived(retenus.length - masques.length);
   const masquesTexte = $derived.by(() => {
     if (!masques.length) return $t("filters.none_hidden_artists");
     const list = masques.slice(0, 3).map((a) => `${a.name} (${formatNumber(a.total_albums)})`).join(", ");
@@ -104,7 +104,7 @@
     {:else}
       {#if genres.length}
         <FilterSection title={$t("filters.genres")} aside={draft.genres.length ? $t("filters.n_chosen", { n: draft.genres.length }) : null} accent>
-          <GenreChecklist items={genres} selected={draft.genres} ontoggle={(k) => (draft.genres = toggleIn(draft.genres, k))} />
+          <Checklist items={genres} selected={draft.genres} ontoggle={(k) => (draft.genres = toggleIn(draft.genres, k))} />
         </FilterSection>
       {/if}
       {#if decennies.length}

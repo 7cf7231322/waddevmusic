@@ -8,12 +8,13 @@ import { t } from "$lib/i18n/i18n";
 import { formatNumber } from "$lib/utils/format";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import { handleAlbumsMix } from "$lib/actions/library/PlayAction";
-import { mosaicCovers, tierAccent, topArtists, tracksOf, type QualityTier } from "$lib/utils/quality";
+import { mosaicCovers, tierAccent, topArtists, soundsOf, tracksOf, type QualityTier } from "$lib/utils/quality";
 import type { AlbumListRow } from "$lib/types/response/library";
 
 let {
     libraryId,
     tier,
+    group = null,
     kicker,
     title,
     albums,
@@ -22,6 +23,8 @@ let {
 }: {
     libraryId: number;
     tier: QualityTier;
+    /** Un groupe du niveau, sinon le niveau entier. */
+    group?: string | null;
     kicker: string;
     title: string;
     albums: AlbumListRow[];
@@ -31,7 +34,8 @@ let {
 } = $props();
 
 const covers = $derived(mosaicCovers(albums));
-const titres = $derived(tracksOf(albums));
+const pick = $derived({ tier: tier.key, group });
+const titres = $derived(tracksOf(albums, pick, $t("quality_view.no_format")));
 const artistes = $derived(mixed > 0 ? "" : topArtists(albums).join(", "));
 const h = $derived(tier.hue);
 const c = $derived(tier.chroma);
@@ -39,7 +43,7 @@ const c = $derived(tier.chroma);
 function mix(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    void handleAlbumsMix(libraryId, albums.map((a) => a.id));
+    void handleAlbumsMix(libraryId, albums.map((a) => a.id), soundsOf(albums, pick, $t("quality_view.no_format")));
 }
 </script>
 

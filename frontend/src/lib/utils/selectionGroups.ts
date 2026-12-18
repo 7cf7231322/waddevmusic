@@ -1,5 +1,8 @@
+import { get } from "svelte/store";
+
 import { sendJson } from "$lib/api/json";
 import { selectionStore } from "$lib/stores/library/selection.store";
+import { versions } from "$lib/stores/library/versions.store";
 import type { PaginatedTracks, TrackListRow } from "$lib/types/response/library";
 
 // Cocher un album, un artiste, un genre, un compositeur ou un dossier (repris de la 0.4,
@@ -7,19 +10,19 @@ import type { PaginatedTracks, TrackListRow } from "$lib/types/response/library"
 
 export type GroupKind = "album" | "artist" | "genre" | "composer" | "path" | "playlist";
 
-/** Les pistes d'un groupe, par l'API du serveur. */
+/** Les pistes d'un groupe, par l'API du serveur ; un titre en plusieurs qualités n'y est qu'une fois (sauf dossier et playlist). */
 export async function groupTracks(kind: GroupKind, libraryId: number, id: string): Promise<TrackListRow[]> {
     const base = `/api/libraries/${libraryId}`;
     const q = encodeURIComponent(id);
     switch (kind) {
         case "album":
-            return (await sendJson<TrackListRow[]>(`${base}/albums/${id}/tracks`)).result?.data ?? [];
+            return get(versions).shown(await versions.albumFiles(libraryId, id));
         case "artist":
-            return (await sendJson<PaginatedTracks>(`${base}/artist-tracks/${id}?limit=5000`)).result?.data?.tracks ?? [];
+            return get(versions).shown((await sendJson<PaginatedTracks>(`${base}/artist-tracks/${id}?limit=5000`)).result?.data?.tracks ?? []);
         case "genre":
-            return (await sendJson<TrackListRow[]>(`${base}/genre-tracks?genre=${q}`)).result?.data ?? [];
+            return get(versions).shown((await sendJson<TrackListRow[]>(`${base}/genre-tracks?genre=${q}`)).result?.data ?? []);
         case "composer":
-            return (await sendJson<TrackListRow[]>(`${base}/composer-tracks?name=${q}`)).result?.data ?? [];
+            return get(versions).shown((await sendJson<TrackListRow[]>(`${base}/composer-tracks?name=${q}`)).result?.data ?? []);
         case "path":
             return (await sendJson<TrackListRow[]>(`${base}/folder-tracks?path=${q}`)).result?.data ?? [];
         case "playlist":

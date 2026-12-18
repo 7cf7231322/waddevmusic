@@ -2,7 +2,10 @@
   // Apparence (0.4) : thème, accent, contraste, barre latérale, listes, navigation de la
   // bibliothèque, mini-lecteur, effets. Les boutons de fenêtre et le mode de rendu
   // (bureau seulement) ne sont pas repris : le navigateur dessine sa propre fenêtre.
+  import { tick } from "svelte";
   import Icon from "@iconify/svelte";
+  import { afterNavigate } from "$app/navigation";
+  import { rechercheReglages } from "$lib/stores/ui/settingsSearch.store";
   import { settingsStore, type SettingKey } from "$lib/stores/settings/settings.store";
   import { highContrast, theme } from "$lib/stores/ui/theme.store";
   import { setStage, stageEnabled, stageFade, stageOnCover } from "$lib/stores/ui/nowPlayingStage.store";
@@ -17,11 +20,12 @@
   import AccentPicker from "$lib/components/ui/input/AccentPicker.svelte";
   import ThemePreview from "$lib/components/settings/ThemePreview.svelte";
   import SidebarPreview from "$lib/components/settings/SidebarPreview.svelte";
+  import TabOrder from "$lib/components/settings/TabOrder.svelte";
   import LibraryLayoutPreview from "$lib/components/settings/LibraryLayoutPreview.svelte";
-  import { ONGLETS_CHOISISSABLES, readPlacement, readTabs, toggleTab as basculerOnglet, type PlacementOnglets } from "$lib/config/libraryLayout";
-  import type { LibraryTabKey } from "$lib/config/libraryTabs";
+  import { ONGLETS_CHOISISSABLES, readPlacement, type PlacementOnglets } from "$lib/config/libraryLayout";
   import { BUTTON_ZONES, isButtonChecked, isButtonShown, toggleShown, type ButtonEntry, type ButtonZone } from "$lib/config/shownButtons";
   import { shellSettings } from "$lib/stores/ui/shellSettings.store";
+  import { sidebarEmptyCollapsed } from "$lib/stores/ui/sidebar.store";
   import { HISTORY_SIZES, historySize, parseHistory, serializeHistory } from "$lib/utils/searchHistory";
 
   // `!== 'false'` : sans réglage en base, le défaut est « visible ».
@@ -82,6 +86,8 @@
   /** Masqué, le bouton de la barre latérale part dans la barre elle-même (#89). */
   function descZone(zone: ButtonZone): string | undefined {
     if (zone.titre === "settings.buttons_topbar" && !isButtonShown($settingsStore, "topbar_sidebar")) return $t("settings.button_sidebar_moved");
+    // Rien à montrer : repliée, la barre disparaît.
+    if (zone.etat === "collapsed" && $sidebarEmptyCollapsed) return $t("settings.buttons_collapsed_empty");
     return zone.etat === etatBarre ? $t("settings.buttons_current_state") : undefined;
   }
   /** Bulle d'une pastille : bouton imposé, contenu dans un bouton masqué, ou gardé quand la barre est repliée. */
@@ -93,18 +99,21 @@
 
   // ─── Sections de la bibliothèque ───
   const placement = $derived(readPlacement($settingsStore.library_tabs_position));
-  const ongletsRetenus = $derived(readTabs($settingsStore.library_tabs));
   const placements: { valeur: PlacementOnglets; labelKey: string }[] = [
     { valeur: "sidebar", labelKey: "settings.library_nav_sidebar" },
     { valeur: "top", labelKey: "settings.library_nav_top" },
     { valeur: "both", labelKey: "settings.library_nav_both" },
   ];
 
-  /** Recochée, une section revient à sa place ; la dernière ne se décoche pas. */
-  function toggleTab(cle: LibraryTabKey) {
-    const suivant = basculerOnglet(ongletsRetenus, cle);
-    if (suivant) settingsStore.set("library_tabs", JSON.stringify(suivant));
-  }
+  // « Organiser les onglets… » mène ici (#onglets) : la carte s'ouvre et vient à l'écran.
+  let surOnglets = $state(false);
+  afterNavigate(async ({ to }) => {
+    surOnglets = to?.url.hash === "#onglets";
+    if (!surOnglets) return;
+    rechercheReglages.set("");
+    await tick();
+    requestAnimationFrame(() => document.getElementById("onglets")?.scrollIntoView({ block: "start" }));
+  });
 
   // ─── Effets : « auto » allège quand le navigateur demande moins d'animations ───
   const mouvementReduit = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -250,7 +259,7 @@
 </OptionGroup>
 
 <!-- ─── Navigation de la bibliothèque ─── -->
-<OptionGroup foldKey="settings.library_nav" title={$t("settings.library_nav")} hint={$t("settings.library_nav_hint")}>
+<OptionGroup id="onglets" open={surOnglets} foldKey="settings.library_nav" title={$t("settings.library_nav")} hint={$t("settings.library_nav_hint")}>
   <OptionBlock keywords="{$t('settings.library_nav')} {$t('settings.library_nav_hint')} {placements.map((p) => $t(p.labelKey)).join(' ')}" class="p-4">
     <div class="grid grid-cols-3 gap-3 max-sm:gap-2" role="radiogroup" aria-label={$t("settings.library_nav")}>
       {#each placements as p (p.valeur)}
@@ -261,24 +270,10 @@
     </div>
   </OptionBlock>
   <OptionBlock
-    keywords="{$t('settings.library_tabs_shown')} {$t('settings.library_tabs_note')} {ONGLETS_CHOISISSABLES.map((o) => $t(o.labelKey)).join(' ')}"
+    keywords="{$t('settings.tabs_order')} {$t('settings.tabs_order_note')} {ONGLETS_CHOISISSABLES.map((o) => $t(o.labelKey)).join(' ')}"
     class="px-5 py-4 leading-[1.2]"
   >
-    <p class="text-[15px] font-semibold text-(--rg-tx)">{$t("settings.library_tabs_shown")}</p>
-    <p class="mt-0.75 text-[13px] leading-[1.25] text-(--rg-mu) text-pretty">{$t("settings.library_tabs_note")}</p>
-    <div class="mt-3 flex flex-wrap gap-1.5">
-      {#each ONGLETS_CHOISISSABLES as onglet (onglet.key)}
-        {@const coche = ongletsRetenus.includes(onglet.key)}
-        {@const dernier = coche && ongletsRetenus.length === 1}
-        <TogglePill
-          label={$t(onglet.labelKey)}
-          checked={coche}
-          disabled={dernier}
-          title={dernier ? $t("settings.library_tabs_last") : undefined}
-          onclick={() => toggleTab(onglet.key)}
-        />
-      {/each}
-    </div>
+    <TabOrder />
   </OptionBlock>
 </OptionGroup>
 

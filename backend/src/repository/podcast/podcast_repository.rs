@@ -288,6 +288,20 @@ impl PodcastRepository {
             .await
     }
 
+    /// Un épisode du profil, avec son émission.
+    pub async fn episode_of_profile(pool: &SqlitePool, profile_id: i64, id: i64) -> Result<Option<LatestEpisode>, sqlx::Error> {
+        sqlx::query_as::<_, LatestEpisode>(
+            "SELECT e.id, e.podcast_id, e.title, e.summary, NULL AS description, e.published_at, e.duration, e.audio_url, e.audio_type,
+                    e.audio_size, e.image_url, e.season, e.episode, e.file_path, e.position, e.played, e.is_new,
+                    COALESCE(e.local_path, '') AS path, p.title AS podcast_title, p.cover_path, 0 AS new_count
+             FROM podcast_episodes e JOIN podcasts p ON p.id = e.podcast_id WHERE e.id = ? AND p.profil_id = ?",
+        )
+        .bind(id)
+        .bind(profile_id)
+        .fetch_optional(pool)
+        .await
+    }
+
     // =========================================
     // CHEMINS DANS LE CACHE
     // =========================================

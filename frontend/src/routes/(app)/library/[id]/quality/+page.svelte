@@ -13,7 +13,7 @@ import { viewMode } from "$lib/stores/library/viewMode.store";
 import { handleAlbumsMix, handleRandomMix } from "$lib/actions/library/PlayAction";
 import ViewModeSwitch from "$lib/components/ui/input/ViewModeSwitch.svelte";
 import QualityCard from "$lib/components/library/quality/QualityCard.svelte";
-import { qualityLevels, tierAccent, tierDot, tracksOf, type QualityTierKey } from "$lib/utils/quality";
+import { qualityLevels, soundsOf, tierAccent, tierDot, tracksOf, type QualityTierKey } from "$lib/utils/quality";
 
 let { data } = $props();
 
@@ -102,7 +102,7 @@ const grille = "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap
                 <QualityCard {libraryId} tier={niveau.tier} kicker={$t("quality_view.kicker_tier")} title={nomNiveau(k)}
                              albums={niveau.albums} mixed={niveau.mixed} href={lienAlbums(k)} />
                 {#each niveau.groups as groupe (groupe.label)}
-                  <QualityCard {libraryId} tier={niveau.tier} kicker={surTitreGroupe(k)} title={groupe.label}
+                  <QualityCard {libraryId} tier={niveau.tier} group={groupe.label} kicker={surTitreGroupe(k)} title={groupe.label}
                                albums={groupe.albums} href={lienAlbums(k, groupe.label)} />
                 {/each}
               </div>
@@ -113,7 +113,8 @@ const grille = "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap
           <div class="flex flex-col pt-2">
             {#each affiches as niveau (niveau.tier.key)}
               {@const k = niveau.tier.key}
-              {@const titres = tracksOf(niveau.albums)}
+              {@const pick = { tier: k, group: null }}
+              {@const titres = tracksOf(niveau.albums, pick, $t("quality_view.no_format"))}
               <section class="py-5 border-b border-(--rg-line) last:border-b-0" style="--gc: {tierAccent(niveau.tier)}; --h: {niveau.tier.hue}; --c: {niveau.tier.chroma}">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
                   <a href={lienAlbums(k)}
@@ -133,7 +134,7 @@ const grille = "grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap
                   <span class="flex-1"></span>
                   <button type="button"
                           class="h-10 pl-3.5 pr-4.5 inline-flex items-center gap-2 rounded-full cursor-pointer text-sm font-bold bg-(--rg-g) text-(--rg-on-g) hover:brightness-110 transition"
-                          onclick={() => handleAlbumsMix(libraryId, niveau.albums.map((a) => a.id))}>
+                          onclick={() => handleAlbumsMix(libraryId, niveau.albums.map((a) => a.id), soundsOf(niveau.albums, pick, $t("quality_view.no_format")))}>
                     <Icon icon="material-symbols:play-arrow-rounded" width="22" />{$t("quality_view.mix", { name: nomNiveau(k) })}
                   </button>
                 </div>

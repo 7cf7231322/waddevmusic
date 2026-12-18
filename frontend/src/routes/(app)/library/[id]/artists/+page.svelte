@@ -189,12 +189,12 @@ function goToLetter(l: string) {
     <!-- ─── Outils : une ligne si la place le permet ; sinon recherche + vue en haut, filtres dessous ─── -->
     <div class="@container relative z-20 shrink-0 pl-4 md:pl-8 pr-4 md:pr-14 py-3">
       {#if montrerRayons}
-        <!-- Les rayons en titres, comme une rubrique, au-dessus des outils. -->
-        <TitleTabs class="mb-5" label={$t("composers_view.mode_label")} value={parCompositeur ? "composers" : parAlbum ? "album_artists" : "artists"} onchange={setTab}
+        <!-- Les rayons en onglets, au-dessus des outils. -->
+        <TitleTabs class="mb-4" label={$t("composers_view.mode_label")} value={parCompositeur ? "composers" : parAlbum ? "album_artists" : "artists"} onchange={setTab}
                    options={[
-                     { value: "artists", label: $t("composers_view.mode_artists"), count: formatNumber(artistes.length) },
-                     { value: "album_artists", label: $t("composers_view.mode_album_artists"), count: formatNumber(artistesAlbum.length) },
-                     ...(compositeurs.length ? [{ value: "composers", label: $t("composers_view.mode_composers"), count: formatNumber(compositeurs.length) }] : []),
+                     { value: "artists", label: $t("composers_view.mode_artists"), icon: "material-symbols:mic-external-on-outline-rounded", count: formatNumber(artistes.length) },
+                     { value: "album_artists", label: $t("composers_view.mode_album_artists"), icon: "material-symbols:album-outline-rounded", count: formatNumber(artistesAlbum.length) },
+                     ...(compositeurs.length ? [{ value: "composers", label: $t("composers_view.mode_composers"), icon: "material-symbols:stylus-note-rounded", count: formatNumber(compositeurs.length) }] : []),
                    ]} />
       {/if}
       <div class="flex flex-wrap items-center gap-2.5">

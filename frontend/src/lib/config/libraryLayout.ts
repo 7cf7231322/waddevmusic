@@ -59,6 +59,11 @@ export function toggleTab(cles: LibraryTabKey[], cle: LibraryTabKey): LibraryTab
   return [...cles.slice(0, at), cle, ...cles.slice(at)];
 }
 
+/** Les mêmes sections, dans l'ordre de référence. */
+export function sortTabs(cles: LibraryTabKey[]): LibraryTabKey[] {
+  return ORDRE_ONGLETS.filter((c) => cles.includes(c));
+}
+
 /** Déplace la section `de` à la place `vers` (indices dans `cles`). */
 export function moveTab(cles: LibraryTabKey[], de: number, vers: number): LibraryTabKey[] {
   if (de === vers || de < 0 || vers < 0 || de >= cles.length || vers >= cles.length) return cles;

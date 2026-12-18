@@ -21,6 +21,13 @@ fn default_repeat() -> String {
     "off".to_string()
 }
 
+/// La radio ou l'épisode qui occupe le lecteur ; ni l'un ni l'autre : la file.
+#[derive(Debug, Deserialize)]
+pub struct MediaRequest {
+    pub radio_url: Option<String>,
+    pub episode_id: Option<i64>,
+}
+
 /// Où l'on en est dans un morceau, pour reprendre la lecture.
 #[derive(Debug, Deserialize)]
 pub struct PositionRequest {

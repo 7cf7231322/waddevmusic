@@ -89,7 +89,7 @@
     popinStore.open($t("playlist.new_smart"), SmartPlaylistPopin, {}, { size: "xl", icon: "lucide:sparkles", flush: true });
   }
 
-  // Listes .m3u / .m3u8 d'un autre lecteur : envoyées au serveur, une playlist chacune.
+  // Listes .m3u / .m3u8 / .xspf d'un autre lecteur : envoyées au serveur, une playlist chacune.
   let fichiers = $state<HTMLInputElement | null>(null);
   let importing = $state(false);
   async function onFiles(e: Event) {
@@ -131,7 +131,7 @@
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
-      <input bind:this={fichiers} type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl" multiple class="hidden" onchange={onFiles} />
+      <input bind:this={fichiers} type="file" accept=".m3u,.m3u8,.xspf,audio/x-mpegurl,application/vnd.apple.mpegurl,application/xspf+xml" multiple class="hidden" onchange={onFiles} />
       <button type="button" onclick={() => fichiers?.click()} disabled={importing} title={$t("playlists_view.import_m3u_hint")}
               class="h-10 px-4 inline-flex items-center gap-2 rounded-xl border cursor-pointer text-sm font-semibold transition-colors disabled:opacity-60
                      border-(--rg-bd2) text-(--rg-tx) hover:border-(--rg-gbd) hover:text-(--rg-gtx)">
@@ -168,8 +168,8 @@
                     { value: "size", label: $t("playlists_view.sort_size"), icon: "material-symbols:format-list-numbered-rounded" },
                     { value: "sidebar", label: $t("playlists_view.sort_sidebar"), icon: "material-symbols:side-navigation-rounded" },
                   ]} />
-      <SelectionToggle />
       <ViewModeSwitch />
+      <SelectionToggle />
     </div>
   </div>
 
@@ -182,7 +182,7 @@
         {#if raccourcis}
           {#if montrerLikes}
             <PlaylistCard liste={!grille} href="/playlist/liked" nom={$t("playlist_page.liked_title")}
-                          sousTitre={`${$t("sidebar.playlist")} · ${trackCount($liked.paths.size)}`}
+                          sousTitre={`${$t("sidebar.playlist")} · ${trackCount($liked.count)}`}
                           couleur="#f43f5e" icone="material-symbols:favorite-rounded" couvertures={$couverturesPlaylists.liked ?? []}
                           selected={$selectionStore.groupes.has(LIKED_KEY)} onselect={selectLiked} />
           {/if}

@@ -33,24 +33,27 @@ pub async fn get_album_mix_tracks(
     pool: &SqlitePool,
     library_id: i64,
     albums: Vec<String>,
+    sounds: Option<Vec<String>>,
     limit: i64,
 ) -> Result<Vec<TrackListRow>, String> {
     if albums.is_empty() {
         return Ok(Vec::new());
     }
     let albums_json = serde_json::to_string(&albums).map_err(|e| format!("get_album_mix_tracks: {e}"))?;
-    LibraryTrackRepository::find_album_mix_tracks(pool, library_id, &albums_json, limit.clamp(1, 200))
+    let sounds_json = sounds.and_then(|s| serde_json::to_string(&s).ok());
+    LibraryTrackRepository::find_album_mix_tracks(pool, library_id, &albums_json, sounds_json.as_deref(), limit.clamp(1, 200))
         .await
         .map_err(|e| format!("get_album_mix_tracks: {}", e))
 }
 
 /// Tous les titres d'une liste d'albums (fiche d'un niveau de qualité).
-pub async fn get_album_tracks(pool: &SqlitePool, library_id: i64, albums: Vec<String>) -> Result<Vec<TrackListRow>, String> {
+pub async fn get_album_tracks(pool: &SqlitePool, library_id: i64, albums: Vec<String>, sounds: Option<Vec<String>>) -> Result<Vec<TrackListRow>, String> {
     if albums.is_empty() {
         return Ok(Vec::new());
     }
     let albums_json = serde_json::to_string(&albums).map_err(|e| format!("get_album_tracks: {e}"))?;
-    LibraryTrackRepository::find_tracks_by_albums(pool, library_id, &albums_json)
+    let sounds_json = sounds.and_then(|s| serde_json::to_string(&s).ok());
+    LibraryTrackRepository::find_tracks_by_albums(pool, library_id, &albums_json, sounds_json.as_deref())
         .await
         .map_err(|e| format!("get_album_tracks: {}", e))
 }

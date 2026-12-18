@@ -35,6 +35,10 @@ export type Media = {
     station?: RadioStation;
     radioId?: number | null;
     logoPath?: string | null;
+    /** Radio : le flux de la station, pour la retrouver à la prochaine ouverture. */
+    streamUrl?: string;
+    /** Retrouvé à l'ouverture, pas encore lancé : ce que fait Lecture. */
+    resume?: () => unknown;
 };
 
 export type PlayerState = {

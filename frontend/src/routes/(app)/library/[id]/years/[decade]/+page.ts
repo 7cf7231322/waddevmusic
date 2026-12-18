@@ -1,6 +1,8 @@
+import { get } from "svelte/store";
 import type { PageLoad } from "./$types";
 
 import { sendJson } from "$lib/api/json";
+import { versions } from "$lib/stores/library/versions.store";
 import { isDated, decadeOf } from "$lib/utils/period";
 import type { AlbumListRow, ArtistListRow, TrackListRow } from "$lib/types/response/library";
 
@@ -21,7 +23,7 @@ export const load: PageLoad = async ({ params, url, fetch }) => {
     const [debut, fin] = annee != null ? [annee, annee] : [decennie, decennie + 9];
     const [tracks, albums, artists] = await Promise.all([
         sendJson<TrackListRow[]>(`${base}/year-tracks?start=${debut}&end=${fin}`, "GET", undefined, fetch),
-        sendJson<AlbumListRow[]>(`${base}/albums`, "GET", undefined, fetch),
+        versions.albums(`${base}/albums`, fetch),
         sendJson<ArtistListRow[]>(`${base}/artists`, "GET", undefined, fetch),
     ]);
 
@@ -29,8 +31,8 @@ export const load: PageLoad = async ({ params, url, fetch }) => {
         decennie,
         annee,
         erreur: !tracks.result?.valid,
-        tracks: tracks.result?.data ?? [],
-        allAlbums: albums.result?.data ?? [],
+        tracks: get(versions).onMain(tracks.result?.data ?? []),
+        allAlbums: albums,
         allArtists: artists.result?.data ?? [],
     };
 };

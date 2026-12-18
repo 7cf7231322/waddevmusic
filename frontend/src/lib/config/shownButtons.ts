@@ -101,6 +101,27 @@ export function isButtonShown(s: Reglages, cle: ButtonKey): boolean {
   return isButtonChecked(s, cle) && (!e?.within || isButtonShown(s, e.within));
 }
 
+/** Ce que la barre repliée montrerait, hors boutons réglables. */
+export type CollapsedContent = {
+  /** Tuiles de navigation (onglets dans la barre). */
+  tiles: boolean;
+  /** Aucune bibliothèque : l'admin voit « Créer une bibliothèque ». */
+  newLibrary: boolean;
+  /** Une bibliothèque est ouverte (sélecteur, dossiers, rescan). */
+  library: boolean;
+  /** Lignes des sections : playlists, écoute en ligne, épinglés. */
+  sectionRows: number;
+};
+
+/** Repliée, la barre n'aurait rien à montrer : elle disparaît, le bouton du haut la rouvre. */
+export function collapsedSidebarEmpty(s: Reglages, c: CollapsedContent): boolean {
+  // Masqué en haut, le bouton est en tête de la barre repliée (#89).
+  if (!isButtonShown(s, "topbar_sidebar")) return false;
+  if (c.tiles || c.newLibrary || c.sectionRows > 0) return false;
+  const boutons: ButtonKey[] = c.library ? ["collapsed_library", "collapsed_folders", "collapsed_rescan", "collapsed_profile"] : ["collapsed_profile"];
+  return !boutons.some((b) => isButtonShown(s, b));
+}
+
 /** Le réglage à écrire pour masquer ou réafficher `cle` ; rien pour un bouton imposé. */
 export function toggleShown(s: Reglages, cle: ButtonKey): [SettingKey, string] | null {
   const e = ENTREES.get(cle);

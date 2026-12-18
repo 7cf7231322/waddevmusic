@@ -3,6 +3,7 @@
   import { t } from "$lib/i18n/i18n";
   import { sendJson } from "$lib/api/json";
   import { toastFailure } from "$lib/api/notify";
+  import { versions } from "$lib/stores/library/versions.store";
 
   /**
    * Notation en demi-étoiles (0.4) : `value` de 0,5 à 5 par pas d'un demi, `null`
@@ -47,8 +48,9 @@
     const newRating = internalValue === stars ? null : stars;
     const previous = internalValue;
     internalValue = newRating;
-    const outcome = await sendJson(`/api/libraries/tracks/${trackId}/rating`, "PUT", { rating: newRating });
-    if (!toastFailure(outcome)) {
+    // La note vaut pour toutes les qualités du titre.
+    const outcomes = await Promise.all($versions.twins(trackId).map((id) => sendJson(`/api/libraries/tracks/${id}/rating`, "PUT", { rating: newRating })));
+    if (!outcomes.every((o) => toastFailure(o))) {
       internalValue = previous;
       return;
     }

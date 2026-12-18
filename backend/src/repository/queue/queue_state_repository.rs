@@ -128,6 +128,25 @@ impl QueueStateRepository {
         Ok(())
     }
 
+    /// Radio ou épisode dans le lecteur, devant la file.
+    pub async fn media(pool: &SqlitePool, profile_id: i64) -> Result<(Option<String>, Option<i64>), sqlx::Error> {
+        sqlx::query_as("SELECT radio_url, episode_id FROM queue_state WHERE profil_id = ?")
+            .bind(profile_id)
+            .fetch_optional(pool)
+            .await
+            .map(Option::unwrap_or_default)
+    }
+
+    pub async fn update_media(pool: &SqlitePool, profile_id: i64, radio_url: Option<&str>, episode_id: Option<i64>) -> Result<(), sqlx::Error> {
+        sqlx::query("UPDATE queue_state SET radio_url = ?, episode_id = ? WHERE profil_id = ?")
+            .bind(radio_url)
+            .bind(episode_id)
+            .bind(profile_id)
+            .execute(pool)
+            .await
+            .map(|_| ())
+    }
+
     pub async fn update_repeat_mode<'e, E>(
         exec: E,
         profile_id: i64,

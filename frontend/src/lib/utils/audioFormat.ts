@@ -2,6 +2,7 @@
 // mêmes critères que les filtres du serveur, pour qu'un badge dise ce que filtre la liste.
 import { get } from "svelte/store";
 import { t, lang } from "$lib/i18n/i18n";
+import type { Tone } from "$lib/types/response/library";
 
 /** Le DSD se range dans un conteneur DSF ou DFF. */
 export function isDsdFormat(format: string | null | undefined): boolean {
@@ -42,18 +43,12 @@ export function formatRate(hz: number | null | undefined): string | null {
     return `${(hz / 1000).toLocaleString(get(lang), { maximumFractionDigits: 1, useGrouping: false })} kHz`;
 }
 
-/** Badge Hi-Res d'un album d'après sa meilleure piste : « 24/96 », « DSD64 » ; `null` en qualité CD. */
-export function hiResLabel(bits: number | null | undefined, frequence: number | null | undefined): string | null {
-    if (bits === 1) return dsdLabel(frequence);
-    if (!bits || !frequence || (bits <= 16 && frequence <= 48000)) return null;
-    return `${bits}/${Math.floor(frequence / 1000)}`;
-}
+export type PalierPiste = Tone;
+const SANS_PERTE = new Set(["FLAC", "ALAC", "WAV", "AIFF", "AIF", "APE", "WV", "WAVPACK", "TTA"]);
 
-export type PalierPiste = "hires" | "lossless" | "lossy";
-const SANS_PERTE = new Set(["FLAC", "ALAC", "WAV", "AIFF", "AIF", "APE", "WV", "WAVPACK", "TTA", "DSF", "DFF"]);
-
-/** Hi-Res au-delà de 16 bits ou 48 kHz (DSD compris), sinon sans perte selon le format. */
+/** DSD ; Hi-Res au-delà de 16 bits ou 48 kHz ; sinon sans perte selon le format. */
 export function trackTier(format: string | null | undefined, bits: number | null | undefined, frequence: number | null | undefined): PalierPiste {
+    if (bits === 1 || isDsdFormat(format)) return "dsd";
     if ((bits ?? 0) > 16 || (frequence ?? 0) > 48000) return "hires";
     return SANS_PERTE.has((format ?? "").toUpperCase()) ? "lossless" : "lossy";
 }

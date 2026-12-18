@@ -4,3 +4,6 @@
 import { writable } from "svelte/store";
 
 export const sidebarOpen = writable(false);
+
+/** Repliée, la barre n'aurait rien à montrer : calculé par la barre elle-même. */
+export const sidebarEmptyCollapsed = writable(false);

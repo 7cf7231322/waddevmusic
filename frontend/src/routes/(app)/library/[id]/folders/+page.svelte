@@ -44,8 +44,8 @@
   let avecPochettes = $state(readLocal("folderCovers", "1") !== "0");
   $effect(() => writeLocal("folderCovers", avecPochettes ? "1" : "0"));
   const pochettesDe = (e: DirEntry) => (avecPochettes ? e.preview?.covers ?? [] : []);
-  // Sans profondeur connue au niveau du fichier : le DSD en or, le reste selon le format.
-  const palierFichier = (format: string): PalierPiste => (format === "dsf" || format === "dff" ? "hires" : trackTier(format, null, null));
+  // La profondeur n'est pas connue au niveau du fichier : d'après le format seul.
+  const palierFichier = (format: string): PalierPiste => trackTier(format, null, null);
   /** « DSD128 », « FLAC 24/96 », « AAC » : la meilleure piste du dossier. */
   const qualite = (p: FolderPreview | null) =>
     p?.best_format ? { palier: trackTier(p.best_format, p.best_bits, p.best_rate), texte: formatCourt(p.best_format, p.best_bits, p.best_rate) } : null;

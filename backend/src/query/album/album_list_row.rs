@@ -28,23 +28,9 @@ pub struct AlbumListRow {
     pub max_sample_rate: Option<i64>,
 
     // ===== Qualité (onglet Qualité, mêmes règles que le client) =====
-    /// Rang du morceau le plus faible (6 DSD … 2 Standard) : le niveau de l'album.
+    /// Ses titres par qualité : « rang|format|bits|fréquence|débit moyen|titres », séparés par « ; ».
     #[sqlx(default)]
-    pub quality_min: Option<i64>,
-    /// Rang du meilleur morceau : au-dessus de `quality_min`, l'album est mixte.
-    #[sqlx(default)]
-    pub quality_max: Option<i64>,
-    /// Plus petite profondeur et plus petite fréquence, sans les zéros.
-    #[sqlx(default)]
-    pub min_bits: Option<i64>,
-    #[sqlx(default)]
-    pub min_sample_rate: Option<i64>,
-    /// Débit moyen (kbit/s) des seuls morceaux avec perte (rangs 2 et 3).
-    #[sqlx(default)]
-    pub lossy_bitrate: Option<f64>,
-    /// Formats distincts, en capitales, séparés par des virgules.
-    #[sqlx(default)]
-    pub formats: Option<String>,
+    pub qualities: String,
 
     // ===== Timestamps =====
     pub created_at: DateTime<Utc>,

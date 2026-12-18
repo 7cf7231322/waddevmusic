@@ -7,7 +7,9 @@ export type Toast = {
     type: ToastType,
     title: String,
     message?: String,
-    duration?: number
+    duration?: number,
+    /** Un bouton dans l'avis (« Annuler ») ; le clic ferme l'avis. */
+    action?: { label: string; run: () => void }
 }
 
 function createToastStore() {

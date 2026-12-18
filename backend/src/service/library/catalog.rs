@@ -194,13 +194,22 @@ fn resolve_sort(sort_by: Option<&str>) -> (String, Option<String>) {
         Some("path") => "lf.path COLLATE NOCASE",
         // `IS NULL` d'abord : les pistes jamais notées se rangent en bas quel
         // que soit le sens, comme partout ailleurs dans l'application.
-        Some("rating") => "lt.rating IS NULL, lt.rating",
+        Some("rating") => "lt.rating IS NULL, lt.rating {dir}",
         // Colonne « Qualité » : la profondeur d'abord, la fréquence départage.
         Some("quality") => "(COALESCE(lc.bits_per_sample, 0) * 1000000 + COALESCE(lt.sample_rate, lc.sample_rate, 0))",
-        _ => "a.name COLLATE NOCASE, la.title COLLATE NOCASE, lt.disc_number, lt.track_number",
+        _ => "a.name COLLATE NOCASE",
     };
 
     (expr.to_string(), None)
+}
+
+/// Départage commun à tous les tris : artiste, album, disque, piste, puis l'id.
+const TRACK_TIEBREAK: &str = "a.name COLLATE NOCASE, la.title COLLATE NOCASE, lt.disc_number, lt.track_number, lt.id";
+
+/// La clause `ORDER BY` : le tri choisi dans son sens (`{dir}` le place), puis le départage.
+fn track_order(sort_col: &str, dir: &str) -> String {
+    let primary = if sort_col.contains("{dir}") { sort_col.replace("{dir}", dir) } else { format!("{sort_col} {dir}") };
+    format!("{primary}, {TRACK_TIEBREAK}")
 }
 
 /// Les filtres de l'onglet Morceaux tels que la requête les décrit. Une année seule
@@ -235,8 +244,9 @@ pub async fn get_tracks_paginated(
         _ => "ASC",
     };
 
+    let order = track_order(&sort_col, dir);
     let (tracks, total) = LibraryTrackRepository::find_tracks_paginated(
-        pool, library_id, offset, limit, &sort_col, sort_bind.as_deref(), dir,
+        pool, library_id, offset, limit, &order, sort_bind.as_deref(), "",
         q.filter.as_deref(), q.missing_cover.unwrap_or(false), &extra,
     ).await.map_err(|e| format!("Lecture des morceaux impossible : {}", e))?;
 
@@ -454,7 +464,24 @@ mod tests_artist_facets {
 
 #[cfg(test)]
 mod tests_sort {
-    use super::resolve_sort;
+    use super::{resolve_sort, track_order};
+
+    #[test]
+    fn every_sort_ends_with_the_same_tiebreak() {
+        for key in [None, Some("title"), Some("genre"), Some("rating"), Some("year"), Some("tag:composer")] {
+            let (col, _) = resolve_sort(key);
+            let order = track_order(&col, "ASC");
+            assert!(order.ends_with("a.name COLLATE NOCASE, la.title COLLATE NOCASE, lt.disc_number, lt.track_number, lt.id"), "{order}");
+        }
+    }
+
+    #[test]
+    fn the_direction_goes_to_the_chosen_key_only() {
+        let (col, _) = resolve_sort(Some("genre"));
+        assert!(track_order(&col, "DESC").starts_with("lc.genre COLLATE NOCASE DESC, a.name COLLATE NOCASE, "));
+        let (col, _) = resolve_sort(Some("rating"));
+        assert!(track_order(&col, "DESC").starts_with("lt.rating IS NULL, lt.rating DESC, "));
+    }
 
     #[test]
     fn a_known_column_gives_its_expression_without_binding() {

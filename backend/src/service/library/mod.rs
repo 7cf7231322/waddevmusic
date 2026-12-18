@@ -3,6 +3,8 @@ pub mod album_cover;
 pub mod album_folder;
 pub mod album_merge;
 pub mod album_owner;
+pub mod album_split;
+pub mod album_versions;
 pub mod artist_link_repair;
 pub mod artist_portrait;
 pub mod artist_split;

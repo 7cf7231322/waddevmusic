@@ -15,7 +15,7 @@ use crate::controller::install::InstallController;
 use crate::controller::library::{BrowseController, CoverController, LibraryController};
 use crate::controller::online::{OnlineFeaturesController, PodcastController, RadioController, ScrobbleController};
 use crate::controller::output::{LocalPlayerController, NetworkPlayerController};
-use crate::controller::playlist::{PlaybackController, PlaylistController};
+use crate::controller::playlist::{FoundPlaylistController, PlaybackController, PlaylistController};
 use crate::controller::server::ServerInfoController;
 use crate::controller::stream::StreamController;
 use crate::controller::tags::TagsController;
@@ -56,6 +56,7 @@ fn routes() -> Vec<(&'static str, &'static str)> {
         RadioController::openapi_paths(),
         ScrobbleController::openapi_paths(),
         PlaylistController::openapi_paths(),
+        FoundPlaylistController::openapi_paths(),
         PlaybackController::openapi_paths(),
     ]
     .concat()

@@ -26,6 +26,43 @@ pub struct LibraryAlbum {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Un album et le dossier qui l'identifie, suffixe `#split/…` compris.
+#[derive(Debug, Clone, FromRow)]
+pub struct AlbumFamilyRow {
+    pub id: String,
+    pub library_id: i64,
+    pub artist_id: String,
+    pub title_normalized: String,
+    pub album_dir: String,
+    pub year: Option<i32>,
+}
+
+/// Ce que les tags d'une piste disent de son album, pour le séparer.
+#[derive(Debug, Clone, FromRow)]
+pub struct SplitTrackRow {
+    pub id: String,
+    pub artist_id: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub year: Option<String>,
+    pub genre: Option<String>,
+    pub cover: Option<String>,
+    pub disc_number: i32,
+    pub track_number: Option<i32>,
+}
+
+/// Un album issu d'une séparation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlbumSplitCreate {
+    pub id: String,
+    pub artist_id: String,
+    pub album_type: String,
+    pub album_dir: String,
+    pub year: Option<i32>,
+    pub genre: Option<String>,
+    pub cover_url: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct LibraryAlbumCreate {
     pub library_id: i64,

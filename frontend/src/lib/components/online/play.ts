@@ -4,30 +4,33 @@ import { sendJson } from "$lib/api/json";
 import { toastFailure } from "$lib/api/notify";
 import { outputStore } from "$lib/stores/audio/output.store";
 import { serverPanel } from "$lib/stores/ui/panels.store";
-import { player } from "$lib/stores/player/player.store";
+import { player, type Media } from "$lib/stores/player/player.store";
 import { activeProfil } from "$lib/stores/profil/profil.store";
+import { settingsStore } from "$lib/stores/settings/settings.store";
 import { get } from "svelte/store";
-import type { Episode, RadioStation, SavedRadio } from "$lib/types/response/online";
+import type { Episode, LatestEpisode, RadioStation, SavedRadio } from "$lib/types/response/online";
 import { coverUrl } from "$lib/utils/cover";
 
 // L'élément audio n'envoie pas l'en-tête X-Profil-Id : le profil va dans l'adresse
 const profil = () => (get(activeProfil) ? `profil=${get(activeProfil)}` : "");
 
 
+const episodeMedia = (episode: Episode, podcastTitle: string, coverPath: string | null, rate: number): Media => ({
+    kind: "episode",
+    title: episode.title,
+    subtitle: podcastTitle,
+    image: coverUrl(coverPath) ?? episode.image_url,
+    src: `/api/podcasts/episodes/${episode.id}/audio?${profil()}`,
+    episodeId: episode.id,
+    start: episode.played ? 0 : episode.position,
+    rate,
+    duration: episode.duration ?? 0,
+});
+
 /** Un épisode : reprise à sa position, à la vitesse retenue pour son émission. */
 export async function playEpisode(episode: Episode, podcastTitle: string, coverPath: string | null) {
     const { result } = await sendJson<number | null>(`/api/podcasts/episodes/${episode.id}/speed`);
-    player.playMedia({
-        kind: "episode",
-        title: episode.title,
-        subtitle: podcastTitle,
-        image: coverUrl(coverPath) ?? episode.image_url,
-        src: `/api/podcasts/episodes/${episode.id}/audio?${profil()}`,
-        episodeId: episode.id,
-        start: episode.played ? 0 : episode.position,
-        rate: result?.data ?? 1,
-        duration: episode.duration ?? 0,
-    });
+    player.playMedia(episodeMedia(episode, podcastTitle, coverPath, result?.data ?? 1));
 }
 
 /** Une favorite ou une récente, au format de l'annuaire. */
@@ -56,6 +59,52 @@ function forBrowser(station: RadioStation): RadioStation {
     return plain ? { ...station, stream_url: plain.stream_url, codec: plain.codec, bitrate: plain.bitrate } : station;
 }
 
+/** La station lue par le relais du serveur. `chosen` : celle que montre le lecteur. */
+function radioMedia(station: RadioStation, chosen: RadioStation, radioId: number | null, logoPath: string | null): Media {
+    const quality = [station.codec, station.bitrate ? `${station.bitrate} kb/s` : null].filter(Boolean).join(" · ");
+    return {
+        kind: "radio",
+        title: station.name,
+        subtitle: quality || null,
+        image: coverUrl(logoPath) ?? station.favicon,
+        src: `/api/radios/stream?url=${encodeURIComponent(station.stream_url)}&${profil()}`,
+        streamUrl: station.stream_url,
+        hls: isHls(station.stream_url, station.codec),
+        // Le lecteur en a besoin : étoile des favorites, précédente / suivante, ligne d'état
+        station: chosen,
+        radioId,
+        logoPath,
+    };
+}
+
+type Left =
+    | { kind: "radio"; radio: SavedRadio; radio_id: number | null }
+    | { kind: "episode"; episode: LatestEpisode; speed: number };
+
+/** À l'ouverture : la radio ou l'épisode laissé dans le lecteur, en pause (réglage « Reprendre là où je m'étais arrêté »). */
+export async function restoreMedia() {
+    if (settingsStore.get("resume_playback") === "false") return;
+    const { result } = await sendJson<Left | null>("/api/playback/media");
+    const left = result?.data;
+    // Fonction coupée dans ce profil depuis : la file garde sa place
+    if (!left || settingsStore.get(left.kind === "radio" ? "radios" : "podcasts") !== "true") return;
+    if (left.kind === "episode") {
+        const media = episodeMedia(left.episode, left.episode.podcast_title, left.episode.cover_path, left.speed);
+        // Position et vitesse du lecteur : elles ont pu être changées avant de lancer
+        player.restoreMedia({ ...media, resume: () => player.playMedia({ ...(get(player).media ?? media), resume: undefined }) });
+        return;
+    }
+    const station = asStation(left.radio);
+    const media = radioMedia(station, station, left.radio_id, left.radio.logo_path);
+    player.restoreMedia({
+        ...media,
+        resume: async () => {
+            await sendJson("/api/radios/play", "POST", { station, radio_id: left.radio_id });
+            player.playMedia(media);
+        },
+    });
+}
+
 /** Une station : notée côté serveur, puis lue par son relais. */
 export async function playRadio(chosen: RadioStation, radioId: number | null = null, logoPath: string | null = null) {
     const station = forBrowser(chosen);
@@ -79,18 +128,6 @@ export async function playRadio(chosen: RadioStation, radioId: number | null = n
         serverPanel.set("network");
         return true;
     }
-    const quality = [station.codec, station.bitrate ? `${station.bitrate} kb/s` : null].filter(Boolean).join(" · ");
-    player.playMedia({
-        kind: "radio",
-        title: station.name,
-        subtitle: quality || null,
-        image: coverUrl(logoPath) ?? station.favicon,
-        src: `/api/radios/stream?url=${encodeURIComponent(station.stream_url)}&${profil()}`,
-        hls: isHls(station.stream_url, station.codec),
-        // Le lecteur en a besoin : étoile des favorites, précédente / suivante, ligne d'état
-        station: chosen,
-        radioId,
-        logoPath,
-    });
+    player.playMedia(radioMedia(station, chosen, radioId, logoPath));
     return true;
 }

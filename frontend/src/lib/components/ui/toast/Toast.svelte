@@ -81,6 +81,11 @@
               {toast.message}
             </p>
           {/if}
+          {#if toast.action}
+            {@const action = toast.action}
+            <button type="button" class="mt-2.5 h-8 px-3.5 rounded-[9px] text-[13px] font-bold cursor-pointer border border-(--rg-gbd) bg-(--rg-gbg) text-(--rg-gtx) hover:border-(--rg-g) transition-colors"
+                    onclick={() => { toasts.remove(toast.id); action.run(); }}>{action.label}</button>
+          {/if}
         </div>
 
         <button

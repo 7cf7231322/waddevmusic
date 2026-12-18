@@ -26,10 +26,16 @@
   } = $props();
 
   // Hauteur : jusqu'au bas de la fenêtre, d'où que parte le panneau (le pied reste visible).
+  // Un bouton loin à droite (fiches) : le panneau recule pour rester dans la fenêtre.
   let boite = $state<HTMLDivElement | null>(null);
   let hauteur = $state(0);
+  let decalage = $state(0);
   function mesurer() {
-    if (boite) hauteur = Math.max(240, window.innerHeight - boite.getBoundingClientRect().top - 16);
+    if (!boite) return;
+    const r = boite.getBoundingClientRect();
+    hauteur = Math.max(240, window.innerHeight - r.top - 16);
+    const gauche = r.left - decalage;
+    decalage = Math.max(16 - gauche, Math.min(0, window.innerWidth - 16 - (gauche + r.width)));
   }
   $effect(() => {
     mesurer();
@@ -39,6 +45,7 @@
 <svelte:window onkeydown={(e) => e.key === "Escape" && onclose()} onresize={mesurer} />
 
 <div role="dialog" aria-label={$t("filters.title")} bind:this={boite} style:max-height={hauteur ? `${hauteur}px` : undefined}
+     style:translate={decalage ? `${decalage}px 0` : undefined}
      class="absolute z-40 top-full mt-2 left-0 w-130 max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl overflow-hidden
             border border-(--rg-bd2) bg-(--rg-carte) shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
   <div class="shrink-0 flex items-baseline justify-between gap-3 px-5 pt-3.5 pb-1">

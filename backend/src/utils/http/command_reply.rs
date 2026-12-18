@@ -75,6 +75,12 @@ impl From<String> for CommandError {
     }
 }
 
+impl From<sqlx::Error> for CommandError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(error.to_string())
+    }
+}
+
 impl From<&str> for CommandError {
     fn from(error: &str) -> Self {
         Self::Internal(error.to_string())

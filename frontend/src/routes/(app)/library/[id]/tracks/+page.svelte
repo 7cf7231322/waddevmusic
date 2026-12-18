@@ -113,8 +113,11 @@ function filterParams(): URLSearchParams {
   if (f.decades.length) q.set("decades", f.decades.join(","));
   if (f.tiers.length) q.set("tiers", f.tiers.join(","));
   if (f.formats.length) q.set("formats", f.formats.join(","));
-  // Une année précise, venue d'un ancien lien (`?annee=1991`).
-  if (f.year) q.set("year_from", String(f.year));
+  // Années venues d'un lien (`?year=1991`) : le serveur prend une plage, de la première à la dernière.
+  if (f.years.length) {
+    q.set("year_from", String(Math.min(...f.years)));
+    if (f.years.length > 1) q.set("year_to", String(Math.max(...f.years)));
+  }
   if (hasFlag(f, "favorites")) q.set("favorites", "true");
   if (hasFlag(f, "no_cover")) q.set("missing_cover", "true");
   if (hasFlag(f, "untagged")) q.set("untagged", "true");
@@ -294,6 +297,9 @@ onDestroy(() => libraryHeader.update((h) => ({ ...h, action: null })));
       <span class="order-3 flex-1 @max-6xl:hidden"></span>
 
       <div class="order-3 flex items-center gap-2.5">
+        <!-- Lecture aléatoire de la liste filtrée : la vue du serveur l'offrait, on la garde. -->
+        <ToolbarButton icon="material-symbols:shuffle-rounded" title={$t("player.shuffle")} disabled={!total} onclick={() => playAll(true)} />
+
         <MenuSelect value={tri} options={TRIS.map((x) => ({ value: x.cle, label: $t(x.libelle), icon: x.icone }))}
                     onchange={(v) => { tri = v; sens = "asc"; }} labelClass="@max-xl:hidden" menuClass="w-55"
                     label={tri.replace(/^tag:(custom:)?/, "")} icon="material-symbols:sort-rounded"
@@ -303,16 +309,13 @@ onDestroy(() => libraryHeader.update((h) => ({ ...h, action: null })));
           {/snippet}
         </MenuSelect>
 
+        <TrackColumnsButton {libraryId} />
+
         <SegmentedControl variant="discret" label={$t("tracks_view.detailed")} value={detaille ? "detaille" : "compact"} onchange={(v) => (detaille = v === "detaille")}
                           options={[
                             { value: "compact", label: $t("tracks_view.compact"), icon: "material-symbols:density-small-rounded", iconOnly: true },
                             { value: "detaille", label: $t("tracks_view.detailed"), icon: "material-symbols:density-medium-rounded", iconOnly: true },
                           ]} />
-
-        <!-- Lecture aléatoire de la liste filtrée : la vue du serveur l'offrait, on la garde. -->
-        <ToolbarButton icon="material-symbols:shuffle-rounded" title={$t("player.shuffle")} disabled={!total} onclick={() => playAll(true)} />
-
-        <TrackColumnsButton {libraryId} />
 
         <SelectionToggle />
       </div>

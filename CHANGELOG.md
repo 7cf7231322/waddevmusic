@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-18
+
+### Added
+
+- Split an album that was merged by mistake (#108): two albums sharing a title and a folder are
+  no longer forced together. "Split this album…" in the album menu suggests a split (by artist
+  and year) or lets you sort the tracks by hand, and a banner on the album page offers it when
+  the split is certain. Undo and "Merge the albums back" are always there, files are never
+  modified, and splits survive later scans. Thanks to @pdg-31415.
+- The radio station or podcast episode left in the player is back when the page is opened
+  again, paused, the episode at the second it was left, under "Resume where I left off"
+  (#110). The episode position is saved every 5 seconds, on pause and when the page closes.
+  Thanks to @FabiRich.
+- Previous tracks in the queue and the mini player (#111): a section above the current track,
+  folded by default; click one to go back to it and carry on from there. Thanks to @FabiRich.
+- Quality tab and filter: an album is listed at every level where it has tracks and counts only
+  those, so "Hi-Res" shows up as soon as one 24-bit track exists; the level page, playback and
+  mix only take those tracks.
+- Albums available in several qualities are merged into one card, each track listed once. Pick
+  the quality on the album page, track by track when hovering a row, or for the current track
+  in the status bar, playback carrying on from the same position. Rating and like are shared,
+  tracks that exist in one quality only are kept and marked. "Combine the qualities of an
+  album" and "Preferred quality" in Settings › General; small quality badges under the name in
+  album lists; Hi-Res in gold, DSD in purple.
+- Filters on detail pages: a Filters button on genre, period, composer, mix and quality level
+  pages and on playlists (Liked and Recent included), with the same panel as the lists minus
+  the page's own axis. Years can be picked one by one alongside decades, and "Untagged" is a
+  checkbox under the genre list.
+- VLC `.xspf` playlists can be imported like `.m3u`, in order, matching tracks even from
+  another drive (#116). Playlists found while scanning a folder are announced once, then
+  offered in a window with the share of matched tracks ("Playlists found" in the Manage menu).
+  Thanks to @flowirin.
+- Library tabs can be reordered without the sidebar tiles: in Settings › Appearance, or by
+  right-clicking a tab in the top bar. The Artists page tabs now look like the library tabs.
+- A collapsed sidebar with nothing to show hides itself and the content takes the full width;
+  the top button brings it back.
+- "Select" is always the last toolbar button; "Select all" and "Deselect all" live in the
+  bottom selection bar, shown as soon as selection starts. Track and album sorts are
+  tie-broken for a stable order.
+
+### Fixed
+
+- Shuffle really shuffles the queue: "Up next" shows what will play, Previous goes back to the
+  track just heard, and the original order returns when shuffle is turned off.
+- A track added or removed right after the current one is no longer mixed up with the one
+  already loading.
+- MP3 tags (#112): an empty ID3v1 block no longer gives the "Blues" genre, an APE block is no
+  longer taken for an ID3v1 one, and the year is read from day-first dates such as 23/08/2019.
+  Thanks to @pdg-31415.
+- "All artists" lists every artist again, including those without an album of their own; an
+  artist page opened with a quality or format filter no longer hides all its albums.
+- A playlist with no track in the library is no longer created empty; an imported playlist
+  takes the name of its file, and files sharing a folder and a name in different albums are
+  told apart.
+- karbon-audio 0.3.6.
+
 ## [0.5.15] - 2026-12-15
 
 ### Added

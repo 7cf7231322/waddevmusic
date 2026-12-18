@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    artistMatches, comboMatches, countFilters, filtersQuery, genreCounts, matchesGenres, NO_FILTERS, readListFilters, writeListFilters,
-    type ListFilters,
+    artistMatches, comboMatches, countFilters, filtersQuery, genreCounts, matchesGenres, matchesYear, NO_FILTERS, readListFilters, trackMatches,
+    writeListFilters, type ListFilters,
 } from "$lib/utils/listFilters";
-import type { ArtistCombo, TrackCombo } from "$lib/types/response/library";
+import type { AlbumListRow, ArtistCombo, TrackCombo, TrackListRow } from "$lib/types/response/library";
 
 const f = (x: Partial<ListFilters>): ListFilters => ({ ...NO_FILTERS, ...x });
 
@@ -25,7 +25,7 @@ describe("adresse des filtres", () => {
     it("comprend les anciens liens", () => {
         expect(readListFilters(new URLSearchParams("genre=__sans__&annee=1990s&quality=hires&missing_cover=1")))
             .toEqual(f({ decades: [1990], tiers: ["hires"], flags: ["untagged", "no_cover"] }));
-        expect(readListFilters(new URLSearchParams("genre=Rock&annee=1991")).year).toBe(1991);
+        expect(readListFilters(new URLSearchParams("genre=Rock&annee=1991")).years).toEqual([1991]);
         // L'ancien interrupteur « Compilations seulement » devient un type.
         expect(readListFilters(new URLSearchParams("flags=compilations&types=ep,x"))).toEqual(f({ types: ["ep", "compilation"] }));
     });
@@ -59,6 +59,7 @@ describe("tests des filtres", () => {
         const avec = { list: combos, genres: ["Rock"] };
         expect(artistMatches(a, f({ min: 3 }), avec)).toBe(false);
         expect(artistMatches(a, f({ min: 3 }), avec, true)).toBe(true);
+        expect(artistMatches({ ...a, total_albums: 0 }, f({}))).toBe(true);
         expect(artistMatches({ ...a, thumbnail_path: "x" }, f({ flags: ["no_portrait"] }))).toBe(false);
         expect(artistMatches(a, f({ genres: ["rock"], decades: [1990] }), avec)).toBe(true);
         // Les deux filtres doivent tenir sur un même titre.
@@ -71,5 +72,32 @@ describe("tests des filtres", () => {
     it("compte les genres par orthographe la plus fréquente, avec des poids", () => {
         expect(genreCounts(["rock", "Rock", "Rock", "Jazz", null])).toEqual([{ key: "Rock", count: 3 }, { key: "Jazz", count: 1 }]);
         expect(genreCounts(["rock", "Rock"], [5, 1])).toEqual([{ key: "rock", count: 6 }]);
+    });
+});
+
+describe("années et titres des fiches", () => {
+    it("plusieurs années dans l'adresse, les plus récentes d'abord", () => {
+        const r = readListFilters(new URLSearchParams("year=1991,2004,abc,1991"));
+        expect(r.years).toEqual([2004, 1991]);
+        expect(readListFilters(new URLSearchParams(filtersQuery(r).slice(1))).years).toEqual([2004, 1991]);
+    });
+
+    it("décennies et années : l'une ou l'autre suffit", () => {
+        const filtres = f({ decades: [1990], years: [2004] });
+        expect(matchesYear(1994, filtres)).toBe(true);
+        expect(matchesYear(2004, filtres)).toBe(true);
+        expect(matchesYear(2005, filtres)).toBe(false);
+        expect(matchesYear(null, filtres)).toBe(false);
+    });
+
+    it("un titre prend l'année et la pochette de son album, sinon les siennes", () => {
+        const x = { genre: "Rock", year: "1994-03-01", audio_format: "FLAC", thumbnail_path: null, favorite: false } as TrackListRow;
+        const album = { year: 2001, cover_url: "c.jpg" } as AlbumListRow;
+        expect(trackMatches(x, f({ years: [1994] }), undefined)).toBe(true);
+        expect(trackMatches(x, f({ years: [1994] }), album)).toBe(false);
+        expect(trackMatches(x, f({ flags: ["no_cover"] }), undefined)).toBe(true);
+        expect(trackMatches(x, f({ flags: ["no_cover"] }), album)).toBe(false);
+        expect(trackMatches(x, f({ flags: ["favorites"] }), undefined)).toBe(false);
+        expect(trackMatches({ ...x, favorite: true }, f({ flags: ["favorites"] }), undefined)).toBe(true);
     });
 });

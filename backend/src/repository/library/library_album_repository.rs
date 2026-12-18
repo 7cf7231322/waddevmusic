@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use crate::entity::library::library_album::LibraryAlbum;
+use crate::entity::library::library_album::{AlbumFamilyRow, AlbumSplitCreate, SplitTrackRow};
 use crate::entity::library::library_album::LibraryAlbumCreate;
 use crate::query::album::album_detail_row::AlbumDetailRow;
 use crate::query::album::album_list_row::AlbumListRow;
@@ -176,6 +177,19 @@ impl LibraryAlbumRepository {
         };
 
         let query_sql = format!(r#"
+            WITH parts AS (
+                SELECT lt.library_album_id AS id, COALESCE({rank}, 0) AS rank, UPPER(COALESCE(lc.audio_format, '')) AS format,
+                       COALESCE(lc.bits_per_sample, 0) AS bits, COALESCE(lt.sample_rate, lc.sample_rate, 0) AS rate,
+                       CAST(ROUND(AVG(COALESCE(NULLIF(lc.bitrate, 0), lt.bitrate, 0))) AS INTEGER) AS kbps, COUNT(*) AS tracks
+                FROM library_tracks lt
+                LEFT JOIN library_cache lc ON lc.id = lt.cache_id
+                WHERE lt.library_id = ? AND lt.library_album_id IS NOT NULL
+                GROUP BY lt.library_album_id, 2, 3, 4, 5
+            ),
+            qualities AS (
+                SELECT id, GROUP_CONCAT(rank || '|' || format || '|' || bits || '|' || rate || '|' || kbps || '|' || tracks, ';') AS list
+                FROM parts GROUP BY id
+            )
             SELECT
                 -- =========================
                 -- Identité Album
@@ -197,15 +211,7 @@ impl LibraryAlbumRepository {
                 MAX(lc.bits_per_sample)                        AS max_bits,
                 MAX(COALESCE(lt.sample_rate, lc.sample_rate))  AS max_sample_rate,
 
-                -- =========================
-                -- Qualité (onglet Qualité)
-                -- =========================
-                MIN({rank})                                    AS quality_min,
-                MAX({rank})                                    AS quality_max,
-                MIN(NULLIF(lc.bits_per_sample, 0))             AS min_bits,
-                MIN(NULLIF(COALESCE(lt.sample_rate, lc.sample_rate), 0)) AS min_sample_rate,
-                AVG(CASE WHEN {rank} IN (2, 3) THEN COALESCE(NULLIF(lc.bitrate, 0), lt.bitrate) END) AS lossy_bitrate,
-                GROUP_CONCAT(DISTINCT UPPER(lc.audio_format))  AS formats,
+                COALESCE(q.list, '')                           AS qualities,
 
                 -- =========================
                 -- Timestamps
@@ -217,12 +223,14 @@ impl LibraryAlbumRepository {
             LEFT JOIN artists a ON a.id = la.artist_id
             LEFT JOIN library_tracks lt ON lt.library_album_id = la.id
             LEFT JOIN library_cache lc ON lc.id = lt.cache_id
+            LEFT JOIN qualities q ON q.id = la.id
             WHERE la.library_id = ? {where_query}
             GROUP BY la.id
             ORDER BY la.title_normalized ASC
             "#, rank = Self::TRACK_QUALITY_RANK);
 
         let albums: Vec<AlbumListRow> = sqlx::query_as::<_, AlbumListRow>(sqlx::AssertSqlSafe(query_sql))
+        .bind(library_id)
         .bind(library_id)
         .fetch_all(exec)
         .await?;
@@ -246,7 +254,8 @@ impl LibraryAlbumRepository {
         // planificateur préférait alors son index, mille fois moins sélectif
         // que celui sur l'artiste (8,3 ms contre 0,08 ms). La bibliothèque est
         // retenue en sortie, ce qui donne le même résultat.
-        sqlx::query_as::<_, AlbumListRow>(
+        // Les qualités servent au filtre que la fiche reçoit de l'onglet Artistes.
+        let sql = format!(
             r#"
             WITH ses_albums(id) AS (
                 SELECT id FROM library_albums
@@ -275,6 +284,17 @@ impl LibraryAlbumRepository {
                 COALESCE(SUM(lt.duration), 0.0)  AS total_duration,
                 la.notes,
                 (la.artist_id IS NOT ?2)       AS participation,
+                COALESCE((
+                    SELECT GROUP_CONCAT(part, ';') FROM (
+                        SELECT COALESCE({rank}, 0) || '|' || UPPER(COALESCE(lc.audio_format, '')) || '|' || COALESCE(lc.bits_per_sample, 0)
+                               || '|' || COALESCE(lt.sample_rate, lc.sample_rate, 0)
+                               || '|' || CAST(ROUND(AVG(COALESCE(NULLIF(lc.bitrate, 0), lt.bitrate, 0))) AS INTEGER) || '|' || COUNT(*) AS part
+                        FROM library_tracks lt
+                        LEFT JOIN library_cache lc ON lc.id = lt.cache_id
+                        WHERE lt.library_album_id = la.id
+                        GROUP BY COALESCE({rank}, 0), UPPER(COALESCE(lc.audio_format, '')), COALESCE(lc.bits_per_sample, 0), COALESCE(lt.sample_rate, lc.sample_rate, 0)
+                    )
+                ), '')                         AS qualities,
                 la.created_at,
                 la.updated_at
             FROM library_albums la
@@ -284,8 +304,10 @@ impl LibraryAlbumRepository {
             WHERE la.library_id = ?1
             GROUP BY la.id
             ORDER BY participation ASC, la.year DESC, la.title_normalized ASC
-            "#
-        )
+            "#,
+            rank = Self::TRACK_QUALITY_RANK
+        );
+        sqlx::query_as::<_, AlbumListRow>(sqlx::AssertSqlSafe(sql))
         .bind(library_id)
         .bind(artist_id)
         .bind(participations)
@@ -325,6 +347,7 @@ impl LibraryAlbumRepository {
                 -- =========================
                 COUNT(lt.id) AS total_tracks,
                 COALESCE(SUM(lt.duration), 0) AS total_duration,
+                la.split_hint_off,
                 la.created_at,
                 la.updated_at
 
@@ -444,6 +467,160 @@ impl LibraryAlbumRepository {
             .execute(exec)
             .await
             .map(|_| ())
+    }
+
+    /// L'album et ceux qui en ont été séparés, l'album d'origine en tête.
+    pub async fn find_family<'e, E>(exec: E, library_id: i64, title_normalized: &str, folder: &str) -> Result<Vec<AlbumFamilyRow>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        // « 0 » suit « / » : l'intervalle couvre tous les « dossier#split/… » par l'index.
+        sqlx::query_as(
+            "SELECT id, library_id, artist_id, title_normalized, album_dir, year FROM library_albums
+             WHERE library_id = ?1 AND title_normalized = ?2
+               AND (album_dir = ?3 OR (album_dir > ?3 || '#split/' AND album_dir < ?3 || '#split0'))
+             ORDER BY LENGTH(album_dir), album_dir",
+        )
+        .bind(library_id)
+        .bind(title_normalized)
+        .bind(folder)
+        .fetch_all(exec)
+        .await
+    }
+
+    pub async fn find_identity<'e, E>(exec: E, album_id: &str) -> Result<Option<AlbumFamilyRow>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_as("SELECT id, library_id, artist_id, title_normalized, COALESCE(album_dir, '') AS album_dir, year FROM library_albums WHERE id = ?")
+            .bind(album_id)
+            .fetch_optional(exec)
+            .await
+    }
+
+    pub async fn find_by_id<'e, E>(exec: E, album_id: &str) -> Result<Option<LibraryAlbum>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_as("SELECT * FROM library_albums WHERE id = ?").bind(album_id).fetch_optional(exec).await
+    }
+
+    /// Les pistes d'un album et ce que leurs tags disent de lui, dans l'ordre du disque.
+    pub async fn find_split_tracks<'e, E>(exec: E, album_id: &str) -> Result<Vec<SplitTrackRow>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_as(
+            "SELECT t.id, t.artist_id, a.name AS artist, lc.album_artist, lc.year, lc.genre, lc.thumbnail_path AS cover,
+                    COALESCE(t.disc_number, lc.disc_number, 1) AS disc_number, COALESCE(t.track_number, lc.track_number) AS track_number
+             FROM library_tracks t LEFT JOIN artists a ON a.id = t.artist_id LEFT JOIN library_cache lc ON lc.id = t.cache_id
+             WHERE t.library_album_id = ? ORDER BY COALESCE(t.disc_number, 1), t.track_number, t.title_normalized",
+        )
+        .bind(album_id)
+        .fetch_all(exec)
+        .await
+    }
+
+    /// Un autre album de la bibliothèque a déjà cet artiste et ce titre (refusé par l'index 0.2.4).
+    pub async fn artist_has_title<'e, E>(exec: E, album: &AlbumFamilyRow, artist_id: &str) -> Result<bool, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM library_albums WHERE library_id = ? AND artist_id = ? AND title_normalized = ? AND id <> ?)")
+            .bind(album.library_id)
+            .bind(artist_id)
+            .bind(&album.title_normalized)
+            .bind(&album.id)
+            .fetch_one(exec)
+            .await
+    }
+
+    /// Un album séparé : titre, bibliothèque et date d'ajout de celui d'origine.
+    pub async fn insert_split<'e, E>(exec: E, from: &str, data: &AlbumSplitCreate) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query(
+            "INSERT INTO library_albums (id, library_id, artist_id, title, title_normalized, album_dir, year, genre, cover_url, album_type, created_at, updated_at)
+             SELECT ?, library_id, ?, title, title_normalized, ?, ?, ?, ?, ?, created_at, CURRENT_TIMESTAMP FROM library_albums WHERE id = ?",
+        )
+        .bind(&data.id)
+        .bind(&data.artist_id)
+        .bind(&data.album_dir)
+        .bind(data.year)
+        .bind(&data.genre)
+        .bind(&data.cover_url)
+        .bind(&data.album_type)
+        .bind(from)
+        .execute(exec)
+        .await
+        .map(|_| ())
+    }
+
+    /// Ce qui reste de l'album d'origine après la séparation.
+    pub async fn update_after_split<'e, E>(exec: E, data: &AlbumSplitCreate) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("UPDATE library_albums SET artist_id = ?, album_type = ?, year = ?, genre = ?, cover_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(&data.artist_id)
+            .bind(&data.album_type)
+            .bind(data.year)
+            .bind(&data.genre)
+            .bind(&data.cover_url)
+            .bind(&data.id)
+            .execute(exec)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn set_split_hint_off<'e, E>(exec: E, album_id: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("UPDATE library_albums SET split_hint_off = 1 WHERE id = ?").bind(album_id).execute(exec).await.map(|_| ())
+    }
+
+    /// Les albums séparés, et ceux dont ils viennent, qui contiennent ce fichier.
+    pub async fn split_album_of_path<'e, E>(exec: E, path: &str) -> Result<Vec<String>, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_scalar(
+            "SELECT a.id FROM library_files f
+             JOIN library_tracks t ON t.file_id = f.id
+             JOIN library_albums a ON a.id = t.library_album_id
+             WHERE f.path = ? AND (a.album_dir LIKE '%#split/%' OR EXISTS (
+                 SELECT 1 FROM library_albums s WHERE s.library_id = a.library_id AND s.title_normalized = a.title_normalized
+                   AND s.album_dir > a.album_dir || '#split/' AND s.album_dir < a.album_dir || '#split0'))",
+        )
+        .bind(path)
+        .fetch_all(exec)
+        .await
+    }
+
+    pub async fn delete_by_id<'e, E>(exec: E, album_id: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("DELETE FROM library_albums WHERE id = ?").bind(album_id).execute(exec).await.map(|_| ())
+    }
+
+    /// Pistes et durée de l'album, recomptées (les déclencheurs ne suivent pas les pistes déplacées).
+    pub async fn recount<'e, E>(exec: E, album_id: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query(
+            "UPDATE library_albums SET
+               total_tracks = (SELECT COUNT(*) FROM library_tracks WHERE library_album_id = ?1),
+               total_duration = (SELECT COALESCE(SUM(duration), 0) FROM library_tracks WHERE library_album_id = ?1)
+             WHERE id = ?1",
+        )
+        .bind(album_id)
+        .execute(exec)
+        .await
+        .map(|_| ())
     }
 
     /// Albums sans tag « artiste de l'album » dont toutes les pistes ont le même artiste
@@ -731,29 +908,36 @@ mod tests {
 
         let albums = LibraryAlbumRepository::find_all_albums_by_library_id(&pool, 1, None).await.expect("albums");
         let get = |id: &str| albums.iter().find(|a| a.id == id).expect(id).clone();
-        let ranks = |id: &str| (get(id).quality_min, get(id).quality_max);
-
-        assert_eq!(ranks("hires"), (Some(5), Some(5)));
-        assert_eq!((get("hires").min_bits, get("hires").min_sample_rate), (Some(24), Some(96_000)));
-        // FLAC 16 bits et un bonus MP3 320 : rangé en Haute qualité, et mixte.
-        assert_eq!(ranks("mixte"), (Some(3), Some(4)));
-        assert_eq!(get("mixte").lossy_bitrate, Some(320.0));
-        let mut formats: Vec<String> = get("mixte").formats.unwrap().split(',').map(str::to_string).collect();
-        formats.sort();
-        assert_eq!(formats, ["FLAC", "MP3"]);
-        assert_eq!((ranks("dsd"), get("dsd").min_sample_rate), ((Some(6), Some(6)), Some(5_644_800)));
+        let parts = |id: &str| {
+            let mut parts: Vec<String> = get(id).qualities.split(';').map(str::to_string).collect();
+            parts.sort();
+            parts
+        };
+        assert_eq!(parts("hires"), ["5|FLAC|24|96000|2850|2"]);
+        // FLAC 16 bits et un bonus MP3 320 : un titre à chaque niveau.
+        assert_eq!(parts("mixte"), ["3|MP3|0|44100|320|1", "4|FLAC|16|44100|900|1"]);
+        assert_eq!(parts("dsd"), ["6|DSF|1|5644800|0|1"]);
         // MP3 V0 à 245 kbit/s : Haute qualité (le seuil est 224).
-        assert_eq!((ranks("v0"), get("v0").lossy_bitrate), ((Some(3), Some(3)), Some(245.0)));
-        // AAC sans débit : aucun rang, Inconnue.
-        assert_eq!((ranks("aac"), get("aac").formats.as_deref()), ((None, None), Some("AAC")));
-        // Un morceau sans info ne tire pas l'album vers le bas.
-        assert_eq!(ranks("cd"), (Some(4), Some(4)));
+        assert_eq!(parts("v0"), ["3|MP3|0|44100|245|1"]);
+        // AAC sans débit, morceau sans info : rang 0, inconnu.
+        assert_eq!(parts("aac"), ["0|AAC|0|44100|0|1"]);
+        assert_eq!(parts("cd"), ["0||0|0|0|1", "4|FLAC|16|44100|900|1"]);
 
-        // Le mix d'une liste d'albums n'en sort pas.
-        let mix = crate::repository::library::library_track_repository::LibraryTrackRepository::find_album_mix_tracks(&pool, 1, r#"["hires","dsd","ailleurs"]"#, 100)
-            .await.expect("mix");
-        let mut ids: Vec<String> = mix.iter().map(|t| t.id.clone()).collect();
-        ids.sort();
+        // La fiche d'un artiste reçoit les mêmes.
+        let of_artist = LibraryAlbumRepository::find_albums_by_artist_id(&pool, 1, "q", true).await.expect("albums de l'artiste");
+        assert_eq!(of_artist.iter().find(|a| a.id == "hires").expect("hires").qualities, "5|FLAC|24|96000|2850|2");
+
+        // Titres et mix d'une liste d'albums n'en sortent pas, ni des qualités demandées.
+        use crate::repository::library::library_track_repository::LibraryTrackRepository as Tracks;
+        let sorted = |rows: Vec<crate::query::track::track_list_row::TrackListRow>| {
+            let mut ids: Vec<String> = rows.into_iter().map(|t| t.id).collect();
+            ids.sort();
+            ids
+        };
+        let ids = sorted(Tracks::find_album_mix_tracks(&pool, 1, r#"["hires","dsd","ailleurs"]"#, None, 100).await.expect("mix"));
         assert_eq!(ids, ["qt1", "qt2", "qt5"]);
+        let (albums, sounds) = (r#"["mixte","cd","hires"]"#, r#"["4|FLAC|16|44100","3|MP3"]"#);
+        assert_eq!(sorted(Tracks::find_album_mix_tracks(&pool, 1, albums, Some(sounds), 100).await.expect("mix")), ["qt3", "qt4", "qt8"]);
+        assert_eq!(sorted(Tracks::find_tracks_by_albums(&pool, 1, albums, Some(sounds)).await.expect("titres")), ["qt3", "qt4", "qt8"]);
     }
 }

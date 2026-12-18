@@ -4,6 +4,8 @@
   // de sens dans un onglet : ils ne sont pas repris.
   import { settingsStore, type SettingKey } from "$lib/stores/settings/settings.store";
   import { LANGUAGES, lang, setLang, t, type Lang } from "$lib/i18n/i18n";
+  import { page } from "$app/state";
+  import { readPolicy } from "$lib/utils/versions";
   import OptionGroup from "$lib/components/ui/input/OptionGroup.svelte";
   import OptionItem from "$lib/components/ui/input/OptionItem.svelte";
   import SelectField from "$lib/components/ui/input/SelectField.svelte";
@@ -54,6 +56,8 @@
       ],
     },
   ]);
+
+  const preferences = $derived(["best", "cd", "light"].map((p) => ({ value: p, label: $t(`versions.policy_${p}`) })));
 
   // Notifications : le navigateur demande la permission au premier « oui ».
   async function toggle(cle: SettingKey) {
@@ -106,6 +110,21 @@
     {/if}
   </OptionGroup>
 {/each}
+
+<!-- Un album présent en Hi-Res et en CD : une fiche, une ligne par titre, et la qualité à lire. -->
+<OptionGroup id="versions" foldKey="general-versions" title={$t("versions.group")} hint={$t("versions.group_hint")} open={page.url.hash === "#versions"}>
+  <OptionItem title={$t("versions.merge")} desc={$t("versions.merge_desc")} keywords="qualité hi-res dsd cd doublon regrouper version" onclick={() => settingsStore.toggle("merge_versions")}>
+    <ToggleSwitch checked={$settingsStore.merge_versions !== "false"} label={$t("versions.merge")} onclick={() => settingsStore.toggle("merge_versions")} />
+  </OptionItem>
+  <OptionItem title={$t("versions.prefer")} desc={`${$t("versions.prefer_desc")} ${$t(`versions.policy_${readPolicy($settingsStore.preferred_quality)}_desc`)}`} keywords="qualité hi-res dsd cd préférée meilleure légère version">
+    <SelectField
+      value={readPolicy($settingsStore.preferred_quality)}
+      options={preferences}
+      label={$t("versions.prefer")}
+      onchange={(v) => settingsStore.set("preferred_quality", v)}
+    />
+  </OptionItem>
+</OptionGroup>
 
 <!-- Paroles de LRCLIB enregistrées à côté du morceau : .lrc, .lyricsfile.yaml, ou les deux. -->
 <OptionGroup foldKey="general-lyrics" title={$t("lyrics.settings_group")} hint={$t("lyrics.settings_group_hint")}>

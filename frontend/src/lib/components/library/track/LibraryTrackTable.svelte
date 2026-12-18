@@ -22,6 +22,7 @@
     onsort,
     colle = 0,
     positions = false,
+    qualites = false,
     groupes = null,
     enteteGroupe,
     barreHorizontale = false,
@@ -42,6 +43,8 @@
     colle?: number | null;
     /** Sans numéro dans les tags, le rang de la ligne (une page d'album). */
     positions?: boolean;
+    /** La qualité d'un titre qui en a plusieurs se choisit dans sa ligne. */
+    qualites?: boolean;
     /** Lignes regroupées (par album) sous un seul en-tête de colonnes ; `tracks` reste la file de lecture. */
     groupes?: { cle: string; pistes: TrackListRow[]; ouvert: boolean }[] | null;
     enteteGroupe?: Snippet<[string]>;
@@ -204,13 +207,13 @@
         {@render enteteGroupe?.(g.cle)}
         {#if g.ouvert}
           {#each g.pistes as track, i (track.id)}
-            <LibraryTrackRow {libraryId} {track} {tracks} {columns} {souple} {detaille} {artisteSousTitre} rang={positions ? i + 1 : null} {onremove} {removeLabel} />
+            <LibraryTrackRow {libraryId} {track} {tracks} {columns} {souple} {detaille} {artisteSousTitre} rang={positions ? i + 1 : null} {qualites} {onremove} {removeLabel} />
           {/each}
         {/if}
       {/each}
     {:else}
       {#each tracks as track, i (track.id)}
-        <LibraryTrackRow {libraryId} {track} {tracks} {columns} {souple} {detaille} {artisteSousTitre} rang={positions ? i + 1 : null} {onremove} {removeLabel} />
+        <LibraryTrackRow {libraryId} {track} {tracks} {columns} {souple} {detaille} {artisteSousTitre} rang={positions ? i + 1 : null} {qualites} {onremove} {removeLabel} />
       {/each}
     {/if}
   </div>

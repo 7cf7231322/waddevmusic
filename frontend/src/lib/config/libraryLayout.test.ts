@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ONGLETS_PAR_DEFAUT, moveTab, readTabs, resolveTabs, toggleTab } from "$lib/config/libraryLayout";
+import { ONGLETS_PAR_DEFAUT, moveTab, readTabs, resolveTabs, sortTabs, toggleTab } from "$lib/config/libraryLayout";
 
 describe("sections de la bibliothèque", () => {
     it("l'ordre choisi est gardé, les clés inconnues et les doublons écartés", () => {
@@ -22,6 +22,10 @@ describe("sections de la bibliothèque", () => {
         expect(toggleTab(["genres", "tracks"], "genres")).toEqual(["tracks"]);
         // La dernière ne se décoche pas.
         expect(toggleTab(["tracks"], "tracks")).toBeNull();
+    });
+
+    it("l'ordre par défaut ne change pas les sections affichées", () => {
+        expect(sortTabs(["playlists", "genres", "tracks"])).toEqual(["tracks", "genres", "playlists"]);
     });
 
     it("déplacer une section", () => {

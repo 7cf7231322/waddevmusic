@@ -13,8 +13,10 @@
     hint,
     action,
     foldKey,
+    id,
+    open = false,
     children,
-  }: { title?: string; hint?: string; action?: Snippet; foldKey?: string; children: Snippet } = $props();
+  }: { title?: string; hint?: string; action?: Snippet; foldKey?: string; id?: string; /** Déplie la carte (on arrive dessus). */ open?: boolean; children: Snippet } = $props();
 
   // La clé ne change pas : lue une fois, au montage.
   let replie = $state(untrack(() => (foldKey ? readLocal(`replie:${foldKey}`, "0") === "1" : false)));
@@ -28,6 +30,10 @@
   function basculer() {
     poser(!replie);
   }
+
+  $effect(() => {
+    if (open) untrack(() => poser(false));
+  });
 
   // Inscrite tant qu'elle est montée, pour « Tout replier / Tout déplier » de l'en-tête.
   $effect(() => {
@@ -51,7 +57,7 @@
   });
 </script>
 
-<section class="rg-groupe">
+<section {id} class="rg-groupe">
   {#if title}
     <div class="flex items-baseline gap-2.5 px-1 pb-2.5 min-w-0 leading-[1.2]">
       {#if foldKey}

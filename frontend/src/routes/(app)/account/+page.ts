@@ -1,10 +1,11 @@
 import type { PageLoad } from "./$types";
 
 import { sendJson } from "$lib/api/json";
+import { versions } from "$lib/stores/library/versions.store";
 import { recent } from "$lib/stores/recent/recent.store";
 import { liked } from "$lib/stores/playlist/like.store";
 import { settingsStore } from "$lib/stores/settings/settings.store";
-import type { AlbumListRow, GenreMix, GenreView, LibraryStats } from "$lib/types/response/library";
+import type { GenreMix, GenreView, LibraryStats } from "$lib/types/response/library";
 import type { CollectionCovers } from "$lib/types/response/playlist";
 
 // L'accueil (design 0.4) : la bibliothèque par défaut du profil — chiffres,
@@ -23,7 +24,7 @@ export const load: PageLoad = async ({ parent, fetch }) => {
         get<LibraryStats>(base && `${base}/stats`),
         get<GenreView[]>(base && `${base}/genres`),
         get<GenreMix[]>(base && `${base}/mix-genres`),
-        get<AlbumListRow[]>(base && `${base}/albums`),
+        base ? versions.albums(`${base}/albums`, fetch) : [],
         get<CollectionCovers[]>("/api/libraries/sidebar/covers"),
         recent.refresh(fetch),
         liked.load(fetch),
@@ -36,7 +37,7 @@ export const load: PageLoad = async ({ parent, fetch }) => {
         // Les plus fournis d'abord : l'accueil n'en montre que six
         genres: [...(genres ?? [])].sort((a, b) => b.total_tracks - a.total_tracks),
         mixGenres: mixGenres ?? [],
-        albums: albums ?? [],
+        albums,
         playlistCovers: Object.fromEntries((covers ?? []).map((c) => [c.key, c.covers])) as Record<string, string[]>,
     };
 };

@@ -2,6 +2,7 @@ import { get } from "svelte/store";
 
 import { t, lang } from "$lib/i18n/i18n";
 import { sendJson } from "$lib/api/json";
+import { versions } from "$lib/stores/library/versions.store";
 import { player } from "$lib/stores/player/player.store";
 import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
 import { groupTracks } from "$lib/utils/selectionGroups";
@@ -82,10 +83,10 @@ export function handlePeriodMix(libraryId: number, decennie: number, annee: numb
     return drawAndPlay(libraryId, annee == null ? { kind: "decennie", decade: String(decennie) } : { kind: "annee", year: String(annee) });
 }
 
-/** Cent titres pris au hasard dans des albums donnés (un niveau de qualité, un de ses groupes), variés en artistes. */
-export async function handleAlbumsMix(libraryId: number, albumIds: string[]) {
+/** Cent titres pris au hasard dans des albums donnés, aux seules qualités de `sounds` (un niveau, un de ses groupes), variés en artistes. */
+export async function handleAlbumsMix(libraryId: number, albumIds: string[], sounds: string[]) {
     if (albumIds.length === 0) return;
-    const { result } = await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/mix/albums`, "POST", { albums: albumIds, limit: 100 });
+    const { result } = await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/mix/albums`, "POST", { albums: albumIds.flatMap(get(versions).cardsOf), sounds, limit: 100 });
     handleTracksPlay(result?.data ?? [], false, libraryId);
 }
 

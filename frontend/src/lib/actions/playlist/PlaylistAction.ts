@@ -8,7 +8,7 @@ import { sendOrToast } from "$lib/api/notify";
 import { couverturesPlaylists } from "$lib/stores/playlist/covers.store";
 import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
 import type { TrackListRow } from "$lib/types/response/library";
-import type { Playlist } from "$lib/types/response/playlist";
+import type { M3uImport, Playlist } from "$lib/types/response/playlist";
 
 // Les actions sur une playlist (repris du playlistStore de la 0.4). Le serveur
 // garde la liste : après chaque changement, le layout la relit (barre latérale,
@@ -84,11 +84,8 @@ export async function exportM3u(playlist: Pick<Playlist, "id" | "name">) {
     toasts.push({ type: "success", title: playlist.name, message: tr("server.playlist_m3u_downloaded") });
 }
 
-/** Ce que le serveur rend pour un .m3u importé (miroir de M3uImport). */
-type M3uImport = { name: string; playlist_id: number; added: number; missing: number };
-
 /**
- * Listes .m3u / .m3u8 d'un autre lecteur : une playlist chacune. Le serveur les
+ * Listes .m3u / .m3u8 / .xspf d'un autre lecteur : une playlist chacune. Le serveur les
  * reçoit une par une et retrouve leurs morceaux dans les bibliothèques du profil.
  */
 export async function importM3u(files: File[]) {

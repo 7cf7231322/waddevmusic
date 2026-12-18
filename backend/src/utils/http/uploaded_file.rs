@@ -12,12 +12,18 @@ pub enum Upload {
 }
 
 /// Lit le premier fichier de l'envoi, refusé au-delà de `max_bytes`.
-pub async fn uploaded_file(mut multipart: Multipart, max_bytes: usize) -> AppResult<Upload> {
+pub async fn uploaded_file(multipart: Multipart, max_bytes: usize) -> AppResult<Upload> {
+    Ok(named_file(multipart, max_bytes).await?.1)
+}
+
+/// Comme [`uploaded_file`], avec le nom donné par le navigateur (sans dossier, vide s'il n'y a rien).
+pub async fn named_file(mut multipart: Multipart, max_bytes: usize) -> AppResult<(String, Upload)> {
     while let Some(field) = multipart.next_field().await.map_err(|e| AppError::BadRequest(e.to_string()))? {
-        if field.file_name().is_some() {
+        if let Some(name) = field.file_name() {
+            let name = name.rsplit(['/', '\\']).next().unwrap_or_default().to_string();
             let bytes = field.bytes().await.map_err(|e| AppError::BadRequest(e.to_string()))?;
-            return Ok(if bytes.len() > max_bytes { Upload::TooLarge } else { Upload::File(bytes) });
+            return Ok((name, if bytes.len() > max_bytes { Upload::TooLarge } else { Upload::File(bytes) }));
         }
     }
-    Ok(Upload::Missing)
+    Ok((String::new(), Upload::Missing))
 }

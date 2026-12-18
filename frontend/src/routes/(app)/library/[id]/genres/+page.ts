@@ -2,7 +2,8 @@ import { redirect } from "@sveltejs/kit";
 import type { PageLoad } from "./$types";
 
 import { sendJson } from "$lib/api/json";
-import type { AlbumListRow, GenreView } from "$lib/types/response/library";
+import { versions } from "$lib/stores/library/versions.store";
+import type { GenreView } from "$lib/types/response/library";
 import { genresQuery, readFilters } from "$lib/utils/genreFilter";
 
 // Les genres de la bibliothèque, et ses albums (le pseudo-genre « Sans genre »). Avec des
@@ -17,13 +18,13 @@ export const load: PageLoad = async ({ params, url, fetch }) => {
     const filtres = genresQuery(readFilters(url.searchParams));
     const [genres, albums, filtered] = await Promise.all([
         sendJson<GenreView[]>(`${base}/genres`, "GET", undefined, fetch),
-        sendJson<AlbumListRow[]>(`${base}/albums`, "GET", undefined, fetch),
+        versions.albums(`${base}/albums`, fetch),
         filtres ? sendJson<GenreView[]>(`${base}/genres${filtres}`, "GET", undefined, fetch) : null,
     ]);
 
     return {
         genres: genres.result?.data ?? [],
-        albums: albums.result?.data ?? [],
+        albums,
         filtered: filtered ? (filtered.result?.data ?? []) : null,
     };
 };

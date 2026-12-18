@@ -1,17 +1,16 @@
 <script lang="ts">
-// Carte d'album de la grille (0.4) : pochette (badge Hi-Res, menu, lecture au survol), titre, artiste · année, titres.
+// Carte d'album de la grille (0.4) : pochette (menu, lecture au survol), titre, artiste · année, titres et qualités quand il y en a plusieurs.
 import Icon from "@iconify/svelte";
 import { goto } from "$app/navigation";
 import { t } from "$lib/i18n/i18n";
-import { sendJson } from "$lib/api/json";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import SelectionCheck from "$lib/components/ui/selection/SelectionCheck.svelte";
+import QualityPlate from "$lib/components/ui/text/QualityPlate.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
 import { handleAlbumEnqueue } from "$lib/actions/library/PlayAction";
 import { selectionStore } from "$lib/stores/library/selection.store";
-import { groupKey, toggleGroupSelection } from "$lib/utils/selectionGroups";
-import { hiResLabel } from "$lib/utils/audioFormat";
-import type { AlbumListRow, TrackListRow } from "$lib/types/response/library";
+import { groupKey, groupTracks, toggleGroupSelection } from "$lib/utils/selectionGroups";
+import type { AlbumListRow } from "$lib/types/response/library";
 
 let { libraryId, album, onopen }: {
     libraryId: number;
@@ -24,7 +23,6 @@ let contextMenu = $state<{ x: number; y: number } | null>(null);
 
 const selection = $derived($selectionStore);
 const isSelected = $derived(selection.groupes.has(groupKey("album", libraryId, album.id)));
-const hiRes = $derived(hiResLabel(album.max_bits, album.max_sample_rate));
 const titres = $derived(album.total_tracks === 1 ? $t("home.track_one") : $t("home.tracks_n", { n: album.total_tracks }));
 
 // En mode sélection, la carte coche au lieu de naviguer ; le lien reste un lien (survol, clic milieu).
@@ -53,10 +51,7 @@ function play(e: MouseEvent) {
     handleAlbumEnqueue(libraryId, album.id);
 }
 
-async function loadAlbumTracks() {
-    const { result } = await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/albums/${album.id}/tracks`);
-    return result?.data ?? [];
-}
+const loadAlbumTracks = () => groupTracks("album", libraryId, album.id);
 </script>
 
 <a
@@ -85,9 +80,6 @@ async function loadAlbumTracks() {
             {#if isSelected}<span class="absolute inset-0 z-2 rounded-[10px] ring-3 ring-inset ring-(--rg-g) pointer-events-none"></span>{/if}
             <SelectionCheck coche={isSelected} surImage class="absolute left-2 top-2 z-3" />
         {:else}
-            {#if hiRes}
-                <span class="absolute left-2 top-2 z-2 px-1.5 py-0.5 rounded-[5px] text-[10px] font-bold tracking-[0.03em] bg-black/65 text-[#f3d38a]">{hiRes}</span>
-            {/if}
             <button type="button" class="absolute right-2 top-2 z-2 w-7.5 h-7.5 rounded-lg flex items-center justify-center cursor-pointer
                                         bg-black/55 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black/75"
                     title={$t("albums_view.more")} aria-label={$t("albums_view.more")} onclick={menu}>
@@ -107,7 +99,12 @@ async function loadAlbumTracks() {
         <span class="truncate text-(--rg-tx2)">{album.artist || $t("albums_view.unknown_artist")}</span>
         {#if album.year}<span class="shrink-0">· {album.year}</span>{/if}
     </div>
-    <div class="-mt-2 text-xs text-(--rg-mu2)">{titres}</div>
+    <div class="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--rg-mu2)">
+        {titres}
+        {#if album.versions?.length}
+            <span class="flex flex-wrap gap-1">{#each album.versions as v (v.text)}<QualityPlate tone={v.tone} text={v.text} />{/each}</span>
+        {/if}
+    </div>
 </a>
 
 {#if contextMenu}

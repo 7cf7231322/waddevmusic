@@ -1,15 +1,34 @@
 <script lang="ts">
-  // Genres du panneau Filtres : un champ d'une ligne (les genres choisis, sinon une invite) ;
-  // au clic, la liste à cocher s'ouvre par-dessus le panneau, sans le pousser. Le champ de
-  // recherche resserre (sans casse ni accents) ; les genres cochés à l'ouverture viennent en
-  // tête, puis les plus fournis. Échap ou un clic à côté referme la liste, pas le panneau.
+  // Liste à cocher du panneau Filtres (genres, années) : un champ d'une ligne (les choix, sinon
+  // une invite) ; au clic, la liste s'ouvre par-dessus le panneau, sans le pousser. La recherche
+  // resserre (sans casse ni accents) ; les choix de l'ouverture viennent en tête, puis l'ordre
+  // reçu. Échap ou un clic à côté referme la liste, pas le panneau. Par défaut : les genres.
   import { tick } from "svelte";
   import Icon from "@iconify/svelte";
   import ClearButton from "$lib/components/ui/input/ClearButton.svelte";
   import { t } from "$lib/i18n/i18n";
   import { formatNumber } from "$lib/utils/format";
 
-  let { items, selected, ontoggle }: { items: { key: string; count: number }[]; selected: string[]; ontoggle: (k: string) => void } = $props();
+  let {
+    items,
+    selected,
+    ontoggle,
+    icon = "material-symbols:sell-outline",
+    pick = "filters.genres_pick",
+    search = "filters.genres_search_n",
+    label = "filters.genres",
+    none = "filters.no_genre_match",
+  }: {
+    items: { key: string; count: number }[];
+    selected: string[];
+    ontoggle: (k: string) => void;
+    /** Clés de traduction : invite, recherche, nom de la liste, aucun résultat. */
+    icon?: string;
+    pick?: string;
+    search?: string;
+    label?: string;
+    none?: string;
+  } = $props();
 
   let ouvert = $state(false);
   let q = $state("");
@@ -26,7 +45,7 @@
   const ordonnes = $derived([...items].sort((a, b) => Number(enTete.has(b.key.toLowerCase())) - Number(enTete.has(a.key.toLowerCase()))));
   const montres = $derived(q.trim() ? ordonnes.filter((g) => fold(g.key).includes(fold(q.trim()))) : ordonnes);
   const resume = $derived(
-    selected.length ? items.filter((g) => pris(g.key)).map((g) => g.key).join(", ") || selected.join(", ") : $t("filters.genres_pick", { n: formatNumber(items.length) }),
+    selected.length ? items.filter((g) => pris(g.key)).map((g) => g.key).join(", ") || selected.join(", ") : $t(pick, { n: formatNumber(items.length) }),
   );
 
   function placer() {
@@ -68,19 +87,19 @@
 <button type="button" bind:this={declencheur} aria-haspopup="listbox" aria-expanded={ouvert} onclick={() => (ouvert ? fermer() : ouvrir())}
         class="w-full h-8.5 px-3 flex items-center gap-2 rounded-xl border-[1.5px] text-left cursor-pointer transition-colors
                {selected.length ? 'bg-(--rg-gbg) border-(--rg-gbd)' : 'bg-(--rg-s2) border-transparent hover:border-(--rg-bd2)'}">
-  <Icon icon="material-symbols:sell-outline" width="15" class="shrink-0 {selected.length ? 'text-(--rg-gtx)' : 'text-(--rg-mu)'}" />
+  <Icon {icon} width="15" class="shrink-0 {selected.length ? 'text-(--rg-gtx)' : 'text-(--rg-mu)'}" />
   <span class="flex-1 truncate text-[13px] {selected.length ? 'font-semibold text-(--rg-tx)' : 'text-(--rg-mu)'}">{resume}</span>
   <Icon icon="material-symbols:expand-more-rounded" width="18" class="shrink-0 text-(--rg-mu) transition-transform {ouvert ? 'rotate-180' : ''}" />
 </button>
 
 {#if ouvert}
-  <div bind:this={liste} role="listbox" aria-multiselectable="true" aria-label={$t("filters.genres")} tabindex="-1" onkeydown={auClavier}
+  <div bind:this={liste} role="listbox" aria-multiselectable="true" aria-label={$t(label)} tabindex="-1" onkeydown={auClavier}
        class="fixed z-60 flex flex-col rounded-xl overflow-hidden border border-(--rg-bd2) bg-(--rg-carte) shadow-[0_18px_40px_rgba(0,0,0,0.5)]
               {place.dessus ? '-translate-y-full' : ''}"
        style:left="{place.left}px" style:top="{place.top}px" style:width="{place.width}px" style:max-height="{place.maxH}px">
     <label class="shrink-0 flex items-center gap-2 h-8.5 px-3 border-b border-(--rg-bd) bg-(--rg-s2)">
       <Icon icon="material-symbols:search-rounded" width="16" class="shrink-0 text-(--rg-mu)" />
-      <input type="search" bind:this={champ} bind:value={q} placeholder={$t("filters.genres_search_n", { n: formatNumber(items.length) })}
+      <input type="search" bind:this={champ} bind:value={q} placeholder={$t(search, { n: formatNumber(items.length) })}
              class="flex-1 min-w-0 h-full bg-transparent border-0 p-0 text-[13px] text-(--rg-tx) placeholder:text-(--rg-mu) outline-none focus:ring-0 [&::-webkit-search-cancel-button]:hidden" />
       {#if q}<ClearButton onclear={() => (q = "")} class="-mr-1.5" />{/if}
     </label>
@@ -98,7 +117,7 @@
           <span class="text-[11px] tabular-nums text-(--rg-mu)">{formatNumber(g.count)}</span>
         </button>
       {:else}
-        <p class="px-3 py-2 text-xs text-(--rg-mu)">{$t("filters.no_genre_match")}</p>
+        <p class="px-3 py-2 text-xs text-(--rg-mu)">{$t(none)}</p>
       {/each}
     </div>
   </div>

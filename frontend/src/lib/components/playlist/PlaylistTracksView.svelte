@@ -1,8 +1,10 @@
 <script lang="ts">
   // Page d'une playlist (rangée, auto, likés, récents), reprise de la 0.4 : la charpente des
-  // fiches, le tableau à colonnes ou la grille de titres, et la sélection.
+  // fiches, le tableau à colonnes ou la grille de titres, la sélection, et les filtres (dans
+  // l'adresse, comme les autres fiches).
   import Icon from "@iconify/svelte";
   import type { Snippet } from "svelte";
+  import { page } from "$app/state";
   import { t, lang } from "$lib/i18n/i18n";
   import { trackPrefs } from "$lib/stores/library/trackColumns.store";
   import { selectionStore } from "$lib/stores/library/selection.store";
@@ -21,7 +23,13 @@
   import LibraryTrackTable from "$lib/components/library/track/LibraryTrackTable.svelte";
   import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
   import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
-  import type { TrackListRow } from "$lib/types/response/library";
+  import FilterBar from "$lib/components/library/filters/FilterBar.svelte";
+  import CollectionFilterPanel from "$lib/components/library/common/CollectionFilterPanel.svelte";
+  import { countFilters, listPills, NO_FILTERS } from "$lib/utils/listFilters";
+  import { filterTracks, readPageFilters, writePageFilters } from "$lib/utils/pageFilters";
+  import { BEFORE, FIRST_DECADE } from "$lib/utils/genreFilter";
+  import { shortDecade } from "$lib/utils/period";
+  import type { AlbumListRow, TrackListRow } from "$lib/types/response/library";
 
   let {
     title,
@@ -63,10 +71,20 @@
   const count = (n: number) => n.toLocaleString($lang);
   const tracksLabel = (n: number) => $t(n === 1 ? "library_head.tracks_one" : "library_head.tracks_n");
 
+  // ─── Filtres (pas d'albums ici : l'année et la pochette sont celles du titre) ───
+  const SANS_ALBUMS = new Map<string, AlbumListRow>();
+  const filtres = $derived(readPageFilters(page.url.searchParams, []));
+  const actif = $derived(countFilters(filtres) > 0);
+  const gardes = $derived(filterTracks(tracks, filtres, SANS_ALBUMS));
+  let panneau = $state(false);
+  const nomDecennie = (d: number) => (d === BEFORE ? $t("genres_view.before", { d: FIRST_DECADE }) : $t("home.decade_name", { d: shortDecade(d) }));
+  const pastilles = $derived(listPills(filtres, (f) => writePageFilters(f), $t, nomDecennie));
+  const dureeGardes = $derived(actif ? gardes.reduce((sum, x) => sum + (x.duration ?? 0), 0) : duration);
+
   // ─── Tri : l'ordre de la playlist d'abord ───
   let sortKey = $state<string>("order");
   let sortDir = $state<SortDir>("asc");
-  const sorted = $derived(sortKey === "order" ? (sortDir === "asc" ? tracks : [...tracks].reverse()) : sortTracks(tracks, sortKey, sortDir));
+  const sorted = $derived(sortKey === "order" ? (sortDir === "asc" ? gardes : [...gardes].reverse()) : sortTracks(gardes, sortKey, sortDir));
   function sortBy(key: string) {
     if (sortKey === key) sortDir = sortDir === "asc" ? "desc" : "asc";
     else {
@@ -108,7 +126,7 @@
     {@render mosaic("w-8.5 h-8.5 rounded-[7px]!", 16)}
     <b class="truncate text-[15px] text-(--rg-tx)">{title}</b>
   {/snippet}
-  {#snippet barre()}<SelectionToggle /><ViewModeSwitch class="bg-(--rg-carte)/80" />{/snippet}
+  {#snippet barre()}<ViewModeSwitch class="bg-(--rg-carte)/80" /><SelectionToggle />{/snippet}
 
   <!-- ─── En-tête ─── -->
   <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-7">
@@ -131,8 +149,8 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5 mt-2">
-        <PlayButton label={$t("artist_view.play_all")} disabled={!tracks.length} onclick={() => handleTracksPlay(sorted, false, libraryId)} />
-        <RoundButton icon="material-symbols:shuffle-rounded" title={$t("album_view.shuffle")} disabled={!tracks.length} onclick={() => handleTracksPlay(tracks, true, libraryId)} />
+        <PlayButton label={$t("artist_view.play_all")} disabled={!gardes.length} onclick={() => handleTracksPlay(sorted, false, libraryId)} />
+        <RoundButton icon="material-symbols:shuffle-rounded" title={$t("album_view.shuffle")} disabled={!gardes.length} onclick={() => handleTracksPlay(gardes, true, libraryId)} />
         {#if actions}{@render actions()}{/if}
       </div>
     </div>
@@ -141,7 +159,15 @@
   <!-- ─── Titres ─── -->
   <section class="mt-6">
     <div class="flex flex-wrap items-center gap-2.5 pt-1 pb-3.5">
-      <span class="mr-auto text-[13px] text-(--rg-mu)"><b class="font-semibold text-(--rg-tx2)">{count(tracks.length)}</b> {tracksLabel(tracks.length)}{#if duration}{" · "}{listenDuration(duration, $t)}{/if}</span>
+      {#if tracks.length}
+        <FilterBar bind:open={panneau} count={countFilters(filtres)} pills={pastilles} clearable={actif} onclear={() => writePageFilters(structuredClone(NO_FILTERS))}>
+          {#snippet panel()}
+            <CollectionFilterPanel albums={[]} {tracks} albumById={SANS_ALBUMS} onAlbums={false} filters={filtres}
+                                   onclose={() => (panneau = false)} onapply={(f) => { writePageFilters(f); panneau = false; }} />
+          {/snippet}
+        </FilterBar>
+      {/if}
+      <span class="mr-auto text-[13px] text-(--rg-mu)"><b class="font-semibold text-(--rg-tx2)">{count(gardes.length)}</b> {tracksLabel(gardes.length)}{#if dureeGardes}{" · "}{listenDuration(dureeGardes, $t)}{/if}</span>
       <SegmentedControl variant="discret" label={$t("common.sort")} value={sortKey} onchange={sortBy}
                         options={[
                           { value: "order", label: $t("playlist_page.sort_order"), after: arrow("order") },
@@ -162,6 +188,8 @@
         <p class="text-[17px] font-bold text-(--rg-tx)">{emptyTitle}</p>
         <p class="mt-1.5 max-w-sm text-sm leading-relaxed text-(--rg-mu)">{emptyDesc}</p>
       </div>
+    {:else if gardes.length === 0}
+      <p class="py-10 text-center text-sm text-(--rg-mu)">{$t("tracks_view.no_match")}</p>
     {:else if grid}
       <TrackColumns items={sorted} key={(x) => x.id}>
         {#snippet row(track, i)}
@@ -171,7 +199,7 @@
       </TrackColumns>
     {:else}
       <LibraryTrackTable {libraryId} tracks={sorted} {columns} largeurs={widths} barreHorizontale colle={60}
-                         sortKey={sortKey === "order" ? null : sortKey} {sortDir} positions={sortKey === "order"}
+                         sortKey={sortKey === "order" ? null : sortKey} {sortDir} positions={sortKey === "order" && !actif}
                          onsort={(key, dir) => { sortKey = key; sortDir = dir; }} {onremove} {removeLabel} />
     {/if}
   </section>

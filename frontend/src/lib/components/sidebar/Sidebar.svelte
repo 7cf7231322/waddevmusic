@@ -22,14 +22,14 @@
     import { activeProfil } from "$lib/stores/profil/profil.store";
     import { radioStore } from "$lib/stores/radio/radio.store";
     import { settingsStore } from "$lib/stores/settings/settings.store";
-    import { hiddenButtons, isButtonShown } from "$lib/config/shownButtons";
+    import { collapsedSidebarEmpty, hiddenButtons, isButtonShown } from "$lib/config/shownButtons";
     import { readPlacement, readTabs, toggleTab as basculerOnglet } from "$lib/config/libraryLayout";
     import type { LibraryTabKey } from "$lib/config/libraryTabs";
     import { onlineFeatures } from "$lib/stores/online/online.store";
     import { sidebarOrganize } from "$lib/stores/ui/panels.store";
     import { popinStore } from "$lib/stores/ui/popin/popin.store";
     import { shellSettings } from "$lib/stores/ui/shellSettings.store";
-    import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
+    import { sidebarEmptyCollapsed, sidebarOpen } from "$lib/stores/ui/sidebar.store";
     import type { MeData } from "$lib/types/response/account";
     import type { Library, LibraryPin } from "$lib/types/response/library";
     import type { Playlist } from "$lib/types/response/playlist";
@@ -76,7 +76,7 @@
     // ─── Données de la barre, relues après chaque invalidation (playlist créée, épingle…) ───
     let pins = $state<LibraryPin[]>([]);
     // Partagés avec l'accueil : un cœur donné ailleurs, un historique effacé, et le compte suit
-    const likedCount = $derived($liked.paths.size);
+    const likedCount = $derived($liked.count);
     const recentCount = $derived($recent.length);
 
     async function loadPins(id: number | null) {
@@ -137,6 +137,26 @@
             .map((x) => x.k);
     });
     const findPlaylist = (k: string) => playlists.find((p) => `playlist:${p.id}` === k) ?? null;
+
+    // ─── Repliée et vide, la barre disparaît : le bouton du haut la rouvre ───
+    const lignesRepliees = $derived(
+        sections.reduce((n, s) => {
+            if (s === "playlists") return n + elementsPlaylists.filter((k) => k === "liked" || k === "recent" || findPlaylist(k)).length;
+            if (s === "online") return n + Number(podcastsActifs) + Number(radiosActives);
+            const albums = $shellSettings.show_pinned_albums ? pins.filter((p) => p.kind === "album").length : 0;
+            const artistes = $shellSettings.show_pinned_artists ? pins.filter((p) => p.kind === "artist").length : 0;
+            return n + albums + artistes;
+        }, 0),
+    );
+    const videRepliee = $derived(
+        collapsedSidebarEmpty($settingsStore, {
+            tiles: readPlacement($settingsStore.library_tabs_position) !== "top",
+            newLibrary: libraries.length === 0 && isAdmin,
+            library: libraries.length > 0,
+            sectionRows: lignesRepliees,
+        }),
+    );
+    $effect(() => sidebarEmptyCollapsed.set(videRepliee));
 
     let edition = $state(false);
     // Demandé depuis un menu : ouvre l'organisation.
@@ -326,7 +346,7 @@
 <aside
     class="sidebar h-full shrink-0 flex flex-col gap-3 overflow-y-auto overflow-x-hidden smart-scroll
            bg-(--sb-bg) border-r border-(--sb-sep) transition-[width] duration-200
-           {replie ? 'w-19 items-center pt-3 pb-3' : 'w-72 px-4 pt-4 pb-3'}"
+           {replie ? 'w-19 items-center pt-3 pb-3' : 'w-72 px-4 pt-4 pb-3'} {replie && videRepliee ? 'md:hidden' : ''}"
     aria-label={$t("nav.library")}
 >
     <!-- ─── Haut : ouvrir, navigation, bibliothèque. Le logo est dans la barre du haut. ─── -->

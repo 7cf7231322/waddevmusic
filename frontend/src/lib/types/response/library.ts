@@ -160,22 +160,54 @@ export type AlbumListRow = {
     participation: boolean;
     max_bits: number | null;
     max_sample_rate: number | null;
-    /** Onglet Qualité : rangs du morceau le plus faible et du meilleur (6 DSD … 2 Standard). */
-    quality_min?: number | null;
-    quality_max?: number | null;
-    min_bits?: number | null;
-    min_sample_rate?: number | null;
-    /** Débit moyen (kbit/s) des morceaux avec perte. */
-    lossy_bitrate?: number | null;
-    /** Formats distincts en capitales, séparés par des virgules. */
-    formats?: string | null;
+    /** Ses titres par qualité : « rang|format|bits|fréquence|débit moyen|titres », séparés par « ; ». */
+    qualities?: string;
+    /** Album présent en plusieurs qualités : ses mini badges (posés par `AlbumVersions.groupAlbums`). */
+    versions?: VersionBadge[];
     created_at: string;
 };
+
+// GET /api/libraries/versions — core/album_versions : les fichiers rapprochés titre par titre.
+/** Teinte d'un niveau : or Hi-Res, violet DSD, vert sans perte, neutre avec perte. */
+export type Tone = "dsd" | "hires" | "lossless" | "lossy";
+export type VersionBadge = { tone: Tone; text: string };
+export type Sound = {
+    /** 6 DSD, 5 Hi-Res, 4 Qualité CD, 3 Haute qualité, 2 Standard. */
+    rank: number;
+    format: string;
+    bits: number;
+    rate: number;
+    kbps: number;
+};
+/** Un des fichiers d'un titre ; `picked` : choisi pour ce titre seul. */
+export type VersionFile = { id: string; path: string; album_id: string; key: string; sound: Sound; duration: number; size: number; picked: boolean };
+/** Un titre présent dans plusieurs qualités, la meilleure d'abord ; `album` : son rang dans `albums`. */
+export type SongVersions = { album: number; files: VersionFile[] };
+/** Une qualité proposée pour tout l'album. */
+export type AlbumOffer = { key: string; sound: Sound; tracks: number; size: number };
+/** Un album réuni : sa fiche, et toutes celles qu'elle remplace (la sienne comprise). */
+export type AlbumGroup = { main: string; cards: string[]; songs: number; duration: number; offers: AlbumOffer[]; choice: string | null };
+export type AlbumVersionsData = { albums: AlbumGroup[]; songs: SongVersions[] };
 
 export type AlbumDetailRow = AlbumListRow & {
     notes: string | null;
     thumbnail_path: string | null;
 };
+
+// GET …/albums/{id}/split : le découpage proposé quand l'album semble en contenir plusieurs.
+export type AlbumSplitInfo = {
+    verdict: "sure" | "no_year" | "same_year" | "unclear" | "one_artist";
+    doubled: boolean;
+    /** Identifiants des morceaux de chaque album proposé. */
+    groups: string[][];
+    /** Montrer le bandeau de la page album. */
+    hint: boolean;
+    /** Autres albums issus de la même séparation. */
+    siblings: number;
+};
+
+// POST …/albums/{id}/split : l'album d'origine et les nouveaux.
+export type AlbumSplitDone = { kept: string; created: string[] };
 
 export type ArtistListRow = {
     id: string;

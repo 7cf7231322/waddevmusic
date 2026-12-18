@@ -324,6 +324,27 @@ impl LibraryTrackRepository {
             .flatten())
     }
 
+    /// Range une piste dans un album.
+    pub async fn set_album<'e, E>(exec: E, track_id: &str, album_id: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("UPDATE library_tracks SET library_album_id = ? WHERE id = ?").bind(album_id).bind(track_id).execute(exec).await.map(|_| ())
+    }
+
+    /// Rattache toutes les pistes d'un album à un autre.
+    pub async fn move_to_album<'e, E>(exec: E, from_album: &str, to_album: &str) -> Result<(), sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query("UPDATE library_tracks SET library_album_id = ? WHERE library_album_id = ?")
+            .bind(to_album)
+            .bind(from_album)
+            .execute(exec)
+            .await
+            .map(|_| ())
+    }
+
     /// La note de `from`, donnée à `to` s'il n'en a pas.
     pub async fn copy_rating<'e, E>(exec: E, from: &str, to: &str) -> Result<(), sqlx::Error>
     where
@@ -990,23 +1011,45 @@ impl LibraryTrackRepository {
         pool: &sqlx::SqlitePool,
         library_id: i64,
         albums_json: &str,
+        sounds_json: Option<&str>,
     ) -> Result<Vec<TrackListRow>, sqlx::Error> {
         let sql = format!(
-            "{FOLDER_TRACKS} WHERE lt.library_id = ? AND lt.library_album_id IN (SELECT value FROM json_each(?))
-             ORDER BY la.title, la.id, disc_number, track_number"
+            "{FOLDER_TRACKS} WHERE lt.library_id = ? AND {}
+             ORDER BY la.title, la.id, disc_number, track_number",
+            Self::album_tracks_clause()
         );
-        // Texte fixe (colonnes et filtre) : les albums passent en paramètre.
-        sqlx::query_as::<_, TrackListRow>(sqlx::AssertSqlSafe(sql)).bind(library_id).bind(albums_json).fetch_all(pool).await
+        // Texte fixe (colonnes et filtre) : albums et qualités passent en paramètres.
+        sqlx::query_as::<_, TrackListRow>(sqlx::AssertSqlSafe(sql))
+            .bind(library_id)
+            .bind(albums_json)
+            .bind(sounds_json.unwrap_or_default())
+            .bind(sounds_json.unwrap_or("[]"))
+            .fetch_all(pool)
+            .await
+    }
+
+    /// Titres d'une liste d'albums, dans les qualités données (« 5|FLAC|24|96000 », « 3|MP3 ») ;
+    /// trois paramètres : les albums, puis deux fois les qualités (vide : toutes).
+    fn album_tracks_clause() -> String {
+        let rank = crate::repository::library::library_album_repository::LibraryAlbumRepository::TRACK_QUALITY_RANK;
+        format!(
+            "lt.library_album_id IN (SELECT value FROM json_each(?))
+             AND (? = '' OR COALESCE({rank}, 0) || '|' || UPPER(COALESCE(lc.audio_format, ''))
+                  || CASE WHEN {rank} IN (2, 3) THEN ''
+                          ELSE '|' || COALESCE(lc.bits_per_sample, 0) || '|' || COALESCE(lt.sample_rate, lc.sample_rate, 0) END
+                  IN (SELECT value FROM json_each(?)))"
+        )
     }
 
     pub async fn find_album_mix_tracks(
         pool: &sqlx::SqlitePool,
         library_id: i64,
         albums_json: &str,
+        sounds_json: Option<&str>,
         limit: i64,
     ) -> Result<Vec<TrackListRow>, sqlx::Error> {
-        let criterion = "lt.library_album_id IN (SELECT value FROM json_each(?))";
-        Self::draw_mix(pool, library_id, criterion, &[albums_json.to_string()], &[], limit).await
+        let texts = [albums_json.to_string(), sounds_json.unwrap_or_default().to_string(), sounds_json.unwrap_or("[]").to_string()];
+        Self::draw_mix(pool, library_id, &Self::album_tracks_clause(), &texts, &[], limit).await
     }
 
     /// Tirage au hasard des titres qui répondent à `criterion` (ses paramètres : les
@@ -1445,9 +1488,9 @@ mod tests {
             .execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO library_tracks (id, library_id, file_id, artist_id, library_album_id, title, title_normalized, track_number, disc_number) VALUES ('t9', 1, 'f9', 'zz', 'autre', 'Seule', 'seule', 1, 1)")
             .execute(&pool).await.unwrap();
-        let ids: Vec<String> = LibraryTrackRepository::find_tracks_by_albums(&pool, 1, r#"["alb"]"#).await.unwrap().into_iter().map(|t| t.id).collect();
+        let ids: Vec<String> = LibraryTrackRepository::find_tracks_by_albums(&pool, 1, r#"["alb"]"#, None).await.unwrap().into_iter().map(|t| t.id).collect();
         assert_eq!(ids, ["t1", "t2", "t3"]);
-        assert_eq!(LibraryTrackRepository::find_tracks_by_albums(&pool, 1, r#"["alb", "autre"]"#).await.unwrap().len(), 4);
-        assert!(LibraryTrackRepository::find_tracks_by_albums(&pool, 1, "[]").await.unwrap().is_empty());
+        assert_eq!(LibraryTrackRepository::find_tracks_by_albums(&pool, 1, r#"["alb", "autre"]"#, None).await.unwrap().len(), 4);
+        assert!(LibraryTrackRepository::find_tracks_by_albums(&pool, 1, "[]", None).await.unwrap().is_empty());
     }
 }

@@ -8,6 +8,10 @@
 export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> = {
     "fr": {
         "errors": {
+            "album_not_found": "Album introuvable.",
+            "split_needs_two_albums": "Il faut au moins deux albums.",
+            "album_nothing_to_reunite": "Cet album n'a pas été séparé.",
+            "split_undo_expired": "Cette séparation ne peut plus être annulée. Utilisez « Réunir les albums ».",
             "account_disabled": "Ce compte est désactivé. Contactez l'administrateur du serveur.",
             "account_email_missing": "Votre compte n'a pas d'adresse email.",
             "account_email_required": "Saisissez l'adresse email de votre compte.",
@@ -79,6 +83,7 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
             "password_length": "Le mot de passe doit contenir entre 8 et 128 caractères.",
             "password_required": "Saisissez votre mot de passe.",
             "playlist_format_invalid": "Format : m3u8 ou m3u.",
+            "playlist_no_match": "Aucun titre retrouvé dans la bibliothèque : la playlist n'a pas été créée.",
             "playlist_not_found": "Playlist introuvable.",
             "podcast_cleanup_unknown": "Délai de ménage inconnu.",
             "podcast_play_mode_unknown": "Mode de lecture inconnu.",
@@ -122,6 +127,10 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
     },
     "en": {
         "errors": {
+            "album_not_found": "Album not found.",
+            "split_needs_two_albums": "At least two albums are needed.",
+            "album_nothing_to_reunite": "This album has not been split.",
+            "split_undo_expired": "This split can no longer be undone. Use “Merge the albums back”.",
             "account_disabled": "This account is disabled. Contact the server administrator.",
             "account_email_missing": "Your account has no email address.",
             "account_email_required": "Enter your account's email address.",
@@ -193,6 +202,7 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
             "password_length": "The password must be between 8 and 128 characters.",
             "password_required": "Enter your password.",
             "playlist_format_invalid": "Format: m3u8 or m3u.",
+            "playlist_no_match": "No track found in the library: the playlist was not created.",
             "playlist_not_found": "Playlist not found.",
             "podcast_cleanup_unknown": "Unknown cleanup delay.",
             "podcast_play_mode_unknown": "Unknown playback mode.",
@@ -236,6 +246,10 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
     },
     "es": {
         "errors": {
+            "album_not_found": "Álbum no encontrado.",
+            "split_needs_two_albums": "Hacen falta al menos dos álbumes.",
+            "album_nothing_to_reunite": "Este álbum no se ha separado.",
+            "split_undo_expired": "Esta separación ya no se puede deshacer. Usa «Volver a unir los álbumes».",
             "account_disabled": "Esta cuenta está desactivada. Contacta con el administrador del servidor.",
             "account_email_missing": "Tu cuenta no tiene dirección de correo electrónico.",
             "account_email_required": "Introduce la dirección de correo de tu cuenta.",
@@ -307,6 +321,7 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
             "password_length": "La contraseña debe tener entre 8 y 128 caracteres.",
             "password_required": "Introduce tu contraseña.",
             "playlist_format_invalid": "Formato: m3u8 o m3u.",
+            "playlist_no_match": "Ninguna pista encontrada en la biblioteca: la lista no se ha creado.",
             "playlist_not_found": "Lista de reproducción no encontrada.",
             "podcast_cleanup_unknown": "Plazo de limpieza desconocido.",
             "podcast_play_mode_unknown": "Modo de reproducción desconocido.",
@@ -350,6 +365,10 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
     },
     "de": {
         "errors": {
+            "album_not_found": "Album nicht gefunden.",
+            "split_needs_two_albums": "Es sind mindestens zwei Alben nötig.",
+            "album_nothing_to_reunite": "Dieses Album wurde nicht getrennt.",
+            "split_undo_expired": "Diese Trennung kann nicht mehr rückgängig gemacht werden. Verwenden Sie „Alben wieder vereinen“.",
             "account_disabled": "Dieses Konto ist deaktiviert. Wende dich an den Administrator des Servers.",
             "account_email_missing": "Dein Konto hat keine E-Mail-Adresse.",
             "account_email_required": "Gib die E-Mail-Adresse deines Kontos ein.",
@@ -421,6 +440,7 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
             "password_length": "Das Passwort muss zwischen 8 und 128 Zeichen lang sein.",
             "password_required": "Gib dein Passwort ein.",
             "playlist_format_invalid": "Format: m3u8 oder m3u.",
+            "playlist_no_match": "Kein Titel in der Bibliothek gefunden: Die Playlist wurde nicht erstellt.",
             "playlist_not_found": "Playlist nicht gefunden.",
             "podcast_cleanup_unknown": "Unbekannte Aufräumfrist.",
             "podcast_play_mode_unknown": "Unbekannter Wiedergabemodus.",
@@ -464,6 +484,10 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
     },
     "it": {
         "errors": {
+            "album_not_found": "Album non trovato.",
+            "split_needs_two_albums": "Servono almeno due album.",
+            "album_nothing_to_reunite": "Questo album non è stato separato.",
+            "split_undo_expired": "Questa separazione non può più essere annullata. Usa «Riunisci gli album».",
             "account_disabled": "Questo account è disattivato. Contatta l'amministratore del server.",
             "account_email_missing": "Il tuo account non ha un indirizzo email.",
             "account_email_required": "Inserisci l'indirizzo email del tuo account.",
@@ -535,6 +559,7 @@ export const ERROR_STRINGS: Record<string, { errors: Record<string, string> }> =
             "password_length": "La password deve contenere tra 8 e 128 caratteri.",
             "password_required": "Inserisci la tua password.",
             "playlist_format_invalid": "Formato: m3u8 o m3u.",
+            "playlist_no_match": "Nessun brano trovato nella libreria: la playlist non è stata creata.",
             "playlist_not_found": "Playlist non trovata.",
             "podcast_cleanup_unknown": "Intervallo di pulizia sconosciuto.",
             "podcast_play_mode_unknown": "Modalità di riproduzione sconosciuta.",

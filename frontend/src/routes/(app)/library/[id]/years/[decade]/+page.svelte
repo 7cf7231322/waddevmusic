@@ -1,7 +1,7 @@
 <script lang="ts">
 // Page d'une période (0.4) : une décennie, ou l'une de ses années (`?annee=`). Albums,
-// morceaux ou artistes (`?vue=`). Les filtres venus de la page Années (genres, qualité,
-// formats…) resserrent tout, chiffres compris, et se retirent en pastilles.
+// morceaux ou artistes (`?vue=`). Les filtres (ceux venus de la page Années compris) vivent
+// dans l'adresse et resserrent tout, chiffres compris.
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
 import { untrack } from "svelte";
@@ -23,8 +23,8 @@ import YearChips from "$lib/components/ui/input/YearChips.svelte";
 import CollectionBrowser, { type TriAlbums } from "$lib/components/library/common/CollectionBrowser.svelte";
 import SelectionToggle from "$lib/components/ui/selection/SelectionToggle.svelte";
 import type { ArtistListRow as Artist } from "$lib/types/response/library";
-import InheritedFilters from "$lib/components/library/filters/InheritedFilters.svelte";
-import { albumMatches, countFilters, listPills, readListFilters, trackMatches, writeListFilters, type ListFilters } from "$lib/utils/listFilters";
+import { writeListFilters } from "$lib/utils/listFilters";
+import { filterAlbums, filterTracks, readPageFilters, writePageFilters } from "$lib/utils/pageFilters";
 
 let { data } = $props();
 
@@ -32,18 +32,9 @@ const libraryId = $derived(data.library.id);
 const decennie = $derived(data.decennie);
 const annee = $derived(data.annee);
 // ─── Filtres reçus (la période elle-même vient du chemin et de `?annee=`) ───
-const herites = $derived({ ...readListFilters(page.url.searchParams), decades: [], year: null, min: 1 } as ListFilters);
-const resserre = $derived(countFilters(herites) > 0);
+const herites = $derived(readPageFilters(page.url.searchParams, ["period"]));
 const albumParId = $derived(new Map(data.allAlbums.map((a) => [a.id, a])));
-const tracks = $derived(
-  resserre ? data.tracks.filter((x) => trackMatches(x, herites, x.album_id ? albumParId.get(x.album_id) : undefined)) : data.tracks,
-);
-function changerHerites(f: ListFilters) {
-  const url = new URL(page.url.href);
-  writeListFilters(url.searchParams, { ...f, decades: [], year: null }, true);
-  goto(url.pathname + url.search, { replaceState: true, noScroll: true, keepFocus: true });
-}
-const pastillesHeritees = $derived(listPills(herites, changerHerites, $t, (d) => String(d)));
+const tracks = $derived(filterTracks(data.tracks, herites, albumParId));
 const retour = $derived.by(() => {
   const q = writeListFilters(new URLSearchParams(), herites).toString();
   return `/library/${libraryId}/years${q ? `?${q}` : ""}`;
@@ -77,9 +68,8 @@ $effect(() => {
 
 // ─── Albums ───
 const byTitle = (x: string, y: string) => comparerNaturel.compare(sortKey(x), sortKey(y));
-const albumsDecennie = $derived(
-  data.allAlbums.filter((a) => a.year != null && a.year >= decennie && a.year <= decennie + 9 && (!resserre || albumMatches(a, herites))),
-);
+const albumsBruts = $derived(data.allAlbums.filter((a) => a.year != null && a.year >= decennie && a.year <= decennie + 9));
+const albumsDecennie = $derived(filterAlbums(albumsBruts, herites));
 const parAnnee = $derived.by(() => {
   const m = new Map<number, number>();
   for (const a of albumsDecennie) m.set(a.year!, (m.get(a.year!) ?? 0) + 1);
@@ -159,7 +149,7 @@ const tries = $derived(sortTracks(tracks, tri, sens));
     {@render mosaique("w-8.5 h-8.5 rounded-[7px]!", true)}
     <b class="truncate text-[15px] text-(--rg-tx)">{titre}</b>
   {/snippet}
-  {#snippet barre()}<SelectionToggle /><ViewModeSwitch class="bg-(--rg-carte)/80" />{/snippet}
+  {#snippet barre()}<ViewModeSwitch class="bg-(--rg-carte)/80" /><SelectionToggle />{/snippet}
 
     <!-- ─── En-tête ─── -->
     <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-6" style="--gc: oklch(0.7 0.17 {h})">
@@ -185,9 +175,6 @@ const tries = $derived(sortTracks(tracks, tri, sens));
           {/if}
         </div>
 
-        <InheritedFilters pills={pastillesHeritees} wholeLabel={$t("period_view.whole_period")}
-                          onwhole={() => changerHerites(readListFilters(new URLSearchParams()))} />
-
         <div class="flex flex-wrap items-center gap-2.5 mt-2">
           <PlayButton label={$t("artist_view.play_all")} disabled={!tracks.length} onclick={() => handleTracksPlay(tries, false, libraryId)} />
           <RoundButton icon="material-symbols:shuffle-rounded" title={$t("album_view.shuffle")} disabled={!tracks.length} onclick={() => handleTracksPlay(tracks, true, libraryId)} />
@@ -201,7 +188,9 @@ const tries = $derived(sortTracks(tracks, tri, sens));
     </div>
 
     <!-- ─── Albums, morceaux ou artistes ─── -->
-    <CollectionBrowser {libraryId} {vue} onvue={(v) => setParam("vue", v === "albums" ? null : v)} cle={String(debut)} filtres={["genre", "qualite"]}
+    <CollectionBrowser {libraryId} {vue} onvue={(v) => setParam("vue", v === "albums" ? null : v)} cle={String(debut)}
+                       filtres={{ value: herites, onchange: (f) => writePageFilters(f, ["annee"]), axis: ["period"],
+                                  albums: albumsBruts.filter((a) => a.year! >= debut && a.year! <= fin), tracks: data.tracks, albumById: albumParId }}
                        vues={[
                          { value: "albums", label: $t("library.albums"), icon: "material-symbols:album-outline-rounded", count: albums.length },
                          { value: "morceaux", label: $t("library.tracks"), icon: "material-symbols:music-note-rounded", count: tracks.length },

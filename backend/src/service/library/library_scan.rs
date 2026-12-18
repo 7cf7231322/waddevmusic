@@ -163,6 +163,9 @@ pub async fn rescan_library(
     // Après le scan : la relocalisation proposée doit pouvoir relancer le sien.
     emit_unavailable(library_id, inaccessible);
     crate::service::library::scan_finish::finish_scan(pool, library_id).await;
+    if !token.is_cancelled() {
+        crate::service::playlist::found_playlists::sort_new(pool, library_id).await;
+    }
 
     crate::app::events::emit("rescan-complete", serde_json::json!({
         "library_id": library_id,

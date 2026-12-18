@@ -3,15 +3,15 @@
 import Icon from "@iconify/svelte";
 import { goto } from "$app/navigation";
 import { t } from "$lib/i18n/i18n";
-import { sendJson } from "$lib/api/json";
 import { listenDuration } from "$lib/utils/date";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import SelectionCheck from "$lib/components/ui/selection/SelectionCheck.svelte";
+import QualityPlate from "$lib/components/ui/text/QualityPlate.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
 import { handleAlbumAddToQueue, handleAlbumEnqueue } from "$lib/actions/library/PlayAction";
 import { selectionStore } from "$lib/stores/library/selection.store";
-import { groupKey, toggleGroupSelection } from "$lib/utils/selectionGroups";
-import type { AlbumListRow, TrackListRow } from "$lib/types/response/library";
+import { groupKey, groupTracks, toggleGroupSelection } from "$lib/utils/selectionGroups";
+import type { AlbumListRow } from "$lib/types/response/library";
 
 let { libraryId, album, onopen }: {
     libraryId: number;
@@ -48,10 +48,7 @@ function withoutNavigating(e: MouseEvent, action: () => void) {
     action();
 }
 
-async function loadAlbumTracks() {
-    const { result } = await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/albums/${album.id}/tracks`);
-    return result?.data ?? [];
-}
+const loadAlbumTracks = () => groupTracks("album", libraryId, album.id);
 
 const act = "w-8.5 h-8.5 flex items-center justify-center rounded-[9px] cursor-pointer transition-colors text-(--rg-mu) hover:bg-(--rg-s2) hover:text-(--rg-tx)";
 </script>
@@ -98,9 +95,12 @@ const act = "w-8.5 h-8.5 flex items-center justify-center rounded-[9px] cursor-p
                 <span class="shrink-0 px-1.75 py-0.5 rounded-[5px] border text-[10px] font-bold uppercase tracking-[0.06em] bg-(--rg-s2) border-(--rg-bd) text-(--rg-mu)">{$t("albums_view.compilation")}</span>
             {/if}
         </p>
-        <p class="mt-0.75 truncate text-sm text-(--rg-mu)">
-            <span class="text-(--rg-tx2)">{album.artist || $t("albums_view.unknown_artist")}</span>{#if album.year}{" · "}{album.year}{/if}
-        </p>
+        <div class="mt-0.75 flex items-center gap-2 min-w-0 text-sm text-(--rg-mu)">
+            <p class="truncate"><span class="text-(--rg-tx2)">{album.artist || $t("albums_view.unknown_artist")}</span>{#if album.year}{" · "}{album.year}{/if}</p>
+            {#if album.versions?.length}
+                <span class="shrink-0 flex gap-1">{#each album.versions as v (v.text)}<QualityPlate tone={v.tone} text={v.text} />{/each}</span>
+            {/if}
+        </div>
     </div>
 
     <span class="text-right text-[13px] tabular-nums whitespace-nowrap text-(--rg-mu)"><b class="font-medium text-(--rg-tx2)">{album.total_tracks}</b> {album.total_tracks === 1 ? $t("library_head.tracks_one") : $t("library_head.tracks_n")}</span>

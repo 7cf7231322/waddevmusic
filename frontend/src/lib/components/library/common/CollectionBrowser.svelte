@@ -6,8 +6,8 @@
   // Bas des pages de regroupement (genre, période, compositeur) : bascule entre albums,
   // morceaux et artistes, tris, puis la liste choisie en grille ou en tableau.
   // Les morceaux arrivent déjà triés (la page en a besoin pour « Tout lire ») ; le tri
-  // choisi ici remonte par `bind:tri` et `bind:sens`. `filtres` : les axes Genre / Année /
-  // Qualité proposés (pas celui de la page) ; ils resserrent les trois listes à la fois.
+  // choisi ici remonte par `bind:tri` et `bind:sens`. Les filtres vivent dans la page (son
+  // adresse) qui donne les listes déjà filtrées ; ici, le bouton Filtres, son panneau et les pastilles.
   import { t } from "$lib/i18n/i18n";
   import { formatNumber } from "$lib/utils/format";
   import { selectionStore } from "$lib/stores/library/selection.store";
@@ -15,10 +15,11 @@
   import { trackPrefs } from "$lib/stores/library/trackColumns.store";
   import { shownKeys, resolveColumns, readWidths, type SortDir } from "$lib/config/trackColumns";
   import ToolbarButton from "$lib/components/ui/button/ToolbarButton.svelte";
-  import TextButton from "$lib/components/ui/button/TextButton.svelte";
-  import FacetFilters from "$lib/components/library/common/FacetFilters.svelte";
-  import { albumMatches, trackMatches, trackQuality, trackYear, genreChoices, yearChoices, qualityChoices, hasPicks, NO_PICKS,
-           type Facet, type FacetPicks } from "$lib/utils/facets";
+  import FilterBar from "$lib/components/library/filters/FilterBar.svelte";
+  import CollectionFilterPanel from "$lib/components/library/common/CollectionFilterPanel.svelte";
+  import { countFilters, listPills, NO_FILTERS, type Axis, type ListFilters } from "$lib/utils/listFilters";
+  import { BEFORE, FIRST_DECADE } from "$lib/utils/genreFilter";
+  import { shortDecade } from "$lib/utils/period";
   import SegmentedControl from "$lib/components/ui/input/SegmentedControl.svelte";
   import ModeSwitch from "$lib/components/ui/input/ModeSwitch.svelte";
   import TrackColumnsButton from "$lib/components/library/track/TrackColumnsButton.svelte";
@@ -53,7 +54,7 @@
     sousTitre = (track) => [track.artist, track.album].filter(Boolean).join(" · "),
     vide,
     cle,
-    filtres = [],
+    filtres = null,
   }: {
     libraryId: number;
     /** Vue affichée (`albums`, `morceaux`, ou la vue des artistes). */
@@ -83,34 +84,24 @@
     vide: string;
     /** Change avec l'objet de la page (genre, période, compositeur) : la pagination repart. */
     cle: string;
-    /** Filtres proposés au-dessus des listes. */
-    filtres?: Facet[];
+    /** Filtres de la page ; `null` : pas de bouton Filtres. */
+    filtres?: {
+      value: ListFilters;
+      onchange: (f: ListFilters) => void;
+      /** Axe de la page, non proposé. */
+      axis: Axis[];
+      /** Albums et titres avant filtres (nombres du panneau). */
+      albums: Album[];
+      tracks: TrackListRow[];
+      albumById: Map<string, Album>;
+    } | null;
   } = $props();
 
-  // ─── Filtres : remis à zéro avec l'objet de la page ───
-  let choix = $state<FacetPicks>({ ...NO_PICKS });
-  $effect(() => {
-    void cle;
-    choix = { ...NO_PICKS };
-  });
-  const actif = $derived(hasPicks(choix));
-  // Les choix comptent les titres de la page, sans tenir compte des autres filtres.
-  const genresProposes = $derived(filtres.includes("genre") ? genreChoices(tracks) : undefined);
-  const anneesProposees = $derived(filtres.includes("annee") ? yearChoices(tracks.map(trackYear)) : undefined);
-  const niveauxProposes = $derived(filtres.includes("qualite") ? qualityChoices(tracks.map(trackQuality)) : undefined);
-
-  const albumsF = $derived(actif ? albums.filter((a) => albumMatches(a, choix)) : albums);
-  const tracksF = $derived(actif ? tracks.filter((x) => trackMatches(x, choix)) : tracks);
-  // Un artiste reste s'il garde un titre ou un album une fois filtré.
-  const artistesF = $derived.by(() => {
-    if (!actif) return artistes;
-    const ids = new Set<string>();
-    for (const x of tracksF) if (x.artist_id) ids.add(x.artist_id);
-    for (const a of albumsF) if (a.artist_id) ids.add(a.artist_id);
-    return artistes.filter((a) => ids.has(a.id));
-  });
-  const nombres = $derived<Record<string, number>>({ albums: albumsF.length, morceaux: tracksF.length, [vueArtistes]: artistesF.length });
-  const vuesF = $derived(actif ? vues.map((v) => ({ ...v, count: nombres[v.value] ?? v.count })) : vues);
+  // ─── Filtres ───
+  let panneau = $state(false);
+  const actif = $derived(!!filtres && countFilters(filtres.value) > 0);
+  const nomDecennie = (d: number) => (d === BEFORE ? $t("genres_view.before", { d: FIRST_DECADE }) : $t("home.decade_name", { d: shortDecade(d) }));
+  const pastilles = $derived(filtres ? listPills(filtres.value, filtres.onchange, $t, nomDecennie) : []);
 
   // Des milliers de titres possibles : un lot d'abord, le reste à la demande.
   const LOT = 200;
@@ -118,10 +109,10 @@
   $effect(() => {
     void cle;
     void vue;
-    void choix;
+    void filtres?.value;
     affiches = LOT;
   });
-  const visibles = $derived(tracksF.slice(0, affiches));
+  const visibles = $derived(tracks.slice(0, affiches));
 
   function changeSort(valeur: string) {
     if (tri === valeur) sens = sens === "asc" ? "desc" : "asc";
@@ -148,19 +139,19 @@
 <div class="flex flex-wrap items-center gap-2.5 pb-4 border-t border-(--rg-line) pt-5">
   {#if bascule === "onglets"}
     <ModeSwitch label={$t("period_view.explore")} value={vue} onchange={onvue} labelClass="@max-[560px]:hidden"
-                options={vuesF.map((v) => ({ value: v.value, label: v.label, icon: v.icon, count: formatNumber(v.count) }))} />
+                options={vues.map((v) => ({ value: v.value, label: v.label, icon: v.icon, count: formatNumber(v.count) }))} />
   {:else}
     <SegmentedControl label={$t("period_view.explore")} value={vue} onchange={onvue}
-                      options={vuesF.map((v) => ({ value: v.value, label: `${v.label} · ${formatNumber(v.count)}` }))} />
+                      options={vues.map((v) => ({ value: v.value, label: `${v.label} · ${formatNumber(v.count)}` }))} />
   {/if}
-  {#if filtres.length}
-    <FacetFilters genres={genresProposes} sansGenre years={anneesProposees} tiers={niveauxProposes}
-                  genre={choix.genre} annee={choix.annee} qualite={choix.qualite}
-                  onchange={(f, v) => (choix = { ...choix, [f]: v })} />
-    {#if actif}
-      <TextButton icon="material-symbols:filter-alt-off-outline-rounded" label={$t("albums_view.clear_filters")} labelClass="@max-3xl:hidden"
-                  onclick={() => (choix = { ...NO_PICKS })} />
-    {/if}
+  {#if filtres}
+    {@const f = filtres}
+    <FilterBar bind:open={panneau} count={countFilters(f.value)} pills={pastilles} clearable={actif} onclear={() => f.onchange(structuredClone(NO_FILTERS))}>
+      {#snippet panel()}
+        <CollectionFilterPanel albums={f.albums} tracks={f.tracks} albumById={f.albumById} onAlbums={vue === "albums"} axis={f.axis} filters={f.value}
+                               onclose={() => (panneau = false)} onapply={(v) => { f.onchange(v); panneau = false; }} />
+      {/snippet}
+    </FilterBar>
   {/if}
   <span class="flex-1"></span>
   {#if vue === "albums" && triAlbums !== null}
@@ -178,42 +169,42 @@
 </div>
 
 {#if vue === "albums"}
-  {#if albumsF.length === 0}
+  {#if albums.length === 0}
     <p class="py-10 text-center text-sm text-(--rg-mu)">{actif ? $t("albums_view.no_match") : vide}</p>
   {:else if grille}
     <div class={grilleCartes}>
-      {#each albumsF as a (a.id)}<AlbumListItem {libraryId} album={a} />{/each}
+      {#each albums as a (a.id)}<AlbumListItem {libraryId} album={a} />{/each}
     </div>
   {:else}
     <div class="flex flex-col">
-      {#each albumsF as a (a.id)}<AlbumListRow {libraryId} album={a} />{/each}
+      {#each albums as a (a.id)}<AlbumListRow {libraryId} album={a} />{/each}
     </div>
   {/if}
 
 {:else if vue === vueArtistes}
-  {#if artistesF.length === 0}
+  {#if artistes.length === 0}
     <p class="py-10 text-center text-sm text-(--rg-mu)">{actif ? $t("artists_view.no_match") : vide}</p>
   {:else}
     <p class="-mt-2 mb-4 text-[13px] text-(--rg-mu)">{artistesDesc}</p>
     {#if grille}
       <div class={grilleArtistes}>
-        {#each artistesF as a (a.id)}<ArtistListItem {libraryId} artist={a} />{/each}
+        {#each artistes as a (a.id)}<ArtistListItem {libraryId} artist={a} />{/each}
       </div>
     {:else}
       <div class="flex flex-col">
-        {#each artistesF as a (a.id)}<ArtistListRow {libraryId} artist={a} />{/each}
+        {#each artistes as a (a.id)}<ArtistListRow {libraryId} artist={a} />{/each}
       </div>
     {/if}
   {/if}
 
 {:else}
   <section>
-    {#if tracksF.length === 0}
+    {#if tracks.length === 0}
       <p class="py-10 text-center text-sm text-(--rg-mu)">{actif ? $t("tracks_view.no_match") : vide}</p>
     {:else if grille}
       <TrackColumns items={visibles} key={(x) => x.id}>
         {#snippet row(track, i)}
-          <AlbumTrackRow {libraryId} {track} tracks={tracksF} jaquette position={i + 1} numero={i + 1} sousTitre={sousTitre(track)} />
+          <AlbumTrackRow {libraryId} {track} tracks={tracks} jaquette position={i + 1} numero={i + 1} sousTitre={sousTitre(track)} />
         {/snippet}
       </TrackColumns>
     {:else}
@@ -221,9 +212,9 @@
                          onsort={(valeur, dir) => { tri = valeur; sens = dir; }} />
     {/if}
 
-    {#if tracksF.length > affiches}
+    {#if tracks.length > affiches}
       <div class="flex justify-center mt-5">
-        <ToolbarButton icon="material-symbols:expand-more-rounded" label={$t("server.lib_show_more", { n: formatNumber(Math.min(LOT, tracksF.length - affiches)) })}
+        <ToolbarButton icon="material-symbols:expand-more-rounded" label={$t("server.lib_show_more", { n: formatNumber(Math.min(LOT, tracks.length - affiches)) })}
                        onclick={() => (affiches += LOT)} />
       </div>
     {/if}

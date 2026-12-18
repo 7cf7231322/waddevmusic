@@ -17,6 +17,7 @@
     import SupportPrompt from "$lib/components/support/SupportPrompt.svelte";
     import AmpRemote from "$lib/components/remote/AmpRemote.svelte";
     import LibraryTabs from "$lib/components/library/common/LibraryTabs.svelte";
+    import FoundPlaylistsWatch from "$lib/components/library/playlists/FoundPlaylistsWatch.svelte";
     import SelectionBar from "$lib/components/ui/selection/SelectionBar.svelte";
     import { migrateShellSettings } from "$lib/stores/ui/shellSettings.store";
     import { playOnStartIfWanted, startPlaybackEffects } from "$lib/utils/playbackEffects";
@@ -24,6 +25,7 @@
     import { outputStore } from "$lib/stores/audio/output.store";
     import { libraryStore } from "$lib/stores/library/library.store";
     import { player } from "$lib/stores/player/player.store";
+    import { restoreMedia } from "$lib/components/online/play";
     import { miniInWindow, miniPlayerActive } from "$lib/stores/ui/miniPlayer.store";
     import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
     import { motion } from "$lib/utils/motion";
@@ -34,8 +36,8 @@
     let { children } = $props();
 
     onMount(() => {
-        // La file laissée par ce profil (sur cet appareil ou un autre) ; elle repart seule si le réglage le veut
-        void player.restore().then(playOnStartIfWanted);
+        // La file, la radio ou l'épisode laissé par ce profil (sur cet appareil ou un autre) ; elle repart seule si le réglage le veut
+        void player.restore().then(restoreMedia).then(playOnStartIfWanted);
         // Sortie et appareils du réseau ; le partage DLNA pour un administrateur
         outputStore.init(page.data.me?.user.role === "admin");
         // Habillage retenu par une version précédente dans ce navigateur : repris dans le profil
@@ -149,5 +151,6 @@
 
 <Popin />
 <Toast />
+<FoundPlaylistsWatch />
 <ProfilSelectorScreen />
 <SupportPrompt />

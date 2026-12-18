@@ -43,7 +43,7 @@ export function comparateur(col: TrackColumn, dir: SortDir): (a: TrackListRow, b
     const signe = dir === "desc" ? -1 : 1;
     const numerique = col.sortKind === "number";
 
-    return (a, b) => {
+    const premier = (a: TrackListRow, b: TrackListRow): number => {
         const va = lire(a);
         const vb = lire(b);
         const videA = va === null || va === undefined || va === "";
@@ -55,6 +55,20 @@ export function comparateur(col: TrackColumn, dir: SortDir): (a: TrackListRow, b
         // `numeric` range « piste 2 » avant « piste 10 ».
         return signe * String(va).localeCompare(String(vb), undefined, { sensitivity: "base", numeric: true });
     };
+    return (a, b) => premier(a, b) || departage(a, b);
+}
+
+const texte = (a: string | null, b: string | null) => (a ?? "").localeCompare(b ?? "", undefined, { sensitivity: "base", numeric: true });
+
+/** Départage commun à tous les tris : artiste, album, disque, piste, puis l'id (ordre stable). */
+export function departage(a: TrackListRow, b: TrackListRow): number {
+    return (
+        texte(a.artist, b.artist) ||
+        texte(a.album, b.album) ||
+        (a.disc_number ?? 0) - (b.disc_number ?? 0) ||
+        (a.track_number ?? Number.MAX_SAFE_INTEGER) - (b.track_number ?? Number.MAX_SAFE_INTEGER) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    );
 }
 
 /** Horodatage exploitable pour le tri, ou `null` si la date est illisible. */

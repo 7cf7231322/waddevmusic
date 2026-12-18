@@ -73,11 +73,14 @@ const albums = $derived(data.albums);
 
 // Clés calculées une fois par liste et par tri : la frappe ne fait plus que filtrer.
 type Entree = { a: AlbumRow; cle: string; lettre: string; texte: string };
+// Départage commun : artiste, année, titre, puis l'id (ordre stable).
+const departage = (x: Entree, y: Entree) =>
+  comparerNaturel.compare(x.a.artist ?? "", y.a.artist ?? "") || (x.a.year ?? 0) - (y.a.year ?? 0) || comparerNaturel.compare(x.cle, y.cle) || (x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0);
 const TRI_FN: Record<Tri, (x: Entree, y: Entree) => number> = {
-  title: (x, y) => comparerNaturel.compare(x.cle, y.cle),
-  artist: (x, y) => comparerNaturel.compare(x.a.artist ?? "", y.a.artist ?? "") || comparerNaturel.compare(x.cle, y.cle),
-  year: (x, y) => (y.a.year ?? 0) - (x.a.year ?? 0) || comparerNaturel.compare(x.cle, y.cle),
-  added: (x, y) => String(y.a.created_at).localeCompare(String(x.a.created_at)),
+  title: (x, y) => comparerNaturel.compare(x.cle, y.cle) || departage(x, y),
+  artist: departage,
+  year: (x, y) => (y.a.year ?? 0) - (x.a.year ?? 0) || departage(x, y),
+  added: (x, y) => String(y.a.created_at).localeCompare(String(x.a.created_at)) || departage(x, y),
 };
 const tries = $derived(
   albums.map((a) => ({ a, cle: sortKey(a.title), lettre: sortLetter(a.title), texte: searchFold(`${a.title} ${a.artist ?? ""} ${a.genre ?? ""}`) })).sort(TRI_FN[tri]),
@@ -191,7 +194,7 @@ function goToLetter(l: string) {
     <div class="flex-1 relative min-h-0">
       <div class="absolute inset-0 overflow-y-auto scrollbar-app pl-4 md:pl-8 pr-10 md:pr-14 pb-16" bind:this={defilement}>
         {#if visibles.length === 0}
-          <EmptyResult message={filtresListe.year && nbFiltres === 1 && !recherche ? $t("library.year_none", { y: filtresListe.year }) : $t("albums_view.no_match")}
+          <EmptyResult message={filtresListe.years.length === 1 && nbFiltres === 1 && !recherche ? $t("library.year_none", { y: filtresListe.years[0] }) : $t("albums_view.no_match")}
                        effacerLabel={$t("albums_view.clear_filters")} oneffacer={filtresActifs ? clearFilters : null} />
         {:else if $viewMode === "grid"}
           <div class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-6.5 pt-3">

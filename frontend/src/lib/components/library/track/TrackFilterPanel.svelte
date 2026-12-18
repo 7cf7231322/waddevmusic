@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Panneau Filtres de l'onglet Morceaux : genres, décennies, qualité, formats, puis favoris,
-  // sans pochette et sans genre. La liste arrive page par page : le serveur donne les
+  // Panneau Filtres de l'onglet Morceaux : favoris et sans pochette en cartes, puis genres (et
+  // « Sans genre »), décennies, qualité, formats. La liste arrive page par page : le serveur donne les
   // combinaisons des titres (recherche comprise), d'où les nombres de chaque choix et le
   // nombre retenu en direct.
   import { onMount, untrack } from "svelte";
@@ -10,7 +10,7 @@
   import { sendJson } from "$lib/api/json";
   import FilterPanel from "$lib/components/library/filters/FilterPanel.svelte";
   import FilterSection from "$lib/components/library/filters/FilterSection.svelte";
-  import GenreChecklist from "$lib/components/library/filters/GenreChecklist.svelte";
+  import GenreSection from "$lib/components/library/filters/GenreSection.svelte";
   import DecadeChips from "$lib/components/library/filters/DecadeChips.svelte";
   import TierCards from "$lib/components/library/filters/TierCards.svelte";
   import FormatCards from "$lib/components/library/filters/FormatCards.svelte";
@@ -64,7 +64,6 @@
     [
       { flag: "favorites" as Flag, icon: "material-symbols:favorite-outline-rounded", label: $t("filters.favorites"), n: favoris },
       { flag: "no_cover" as Flag, icon: "material-symbols:hide-image-outline-rounded", label: $t("filters.no_cover"), n: sansPochette },
-      { flag: "untagged" as Flag, icon: "material-symbols:label-off-outline-rounded", label: $t("genres_view.untagged"), n: sansGenre },
     ].filter((x) => x.n || hasFlag(draft, x.flag)),
   );
 </script>
@@ -87,13 +86,8 @@
       </div>
     {/if}
 
-    {#if genres.length}
-      <div class={hasFlag(draft, "untagged") ? "opacity-40 pointer-events-none" : ""}>
-        <FilterSection title={$t("filters.genres")} aside={draft.genres.length ? $t("filters.n_chosen", { n: draft.genres.length }) : null} accent>
-          <GenreChecklist items={genres} selected={draft.genres} ontoggle={(k) => (draft.genres = toggleIn(draft.genres, k))} />
-        </FilterSection>
-      </div>
-    {/if}
+    <GenreSection items={genres} selected={draft.genres} ontoggle={(k) => (draft.genres = toggleIn(draft.genres, k))}
+                  untagged={sansGenre || hasFlag(draft, "untagged") ? { count: sansGenre, checked: hasFlag(draft, "untagged"), ontoggle: () => flip("untagged") } : null} />
 
     {#if decennies.length}
       <FilterSection title={$t("filters.decades")}>

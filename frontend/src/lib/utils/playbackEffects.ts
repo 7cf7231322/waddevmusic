@@ -54,9 +54,9 @@ export function startPlaybackEffects(): () => void {
     };
 }
 
-/** Après la reprise de la file : relance le morceau si le réglage le demande (le navigateur peut refuser sans geste). */
+/** Après la reprise de la file : relance le morceau, la radio ou l'épisode si le réglage le demande (le navigateur peut refuser sans geste). */
 export function playOnStartIfWanted() {
     if (!get(settingsLoaded) || settingsStore.get("play_on_start") !== "true") return;
     const s = get(player);
-    if (!s.playing && !s.media && s.queue[s.index]) player.toggle();
+    if (!s.playing && (s.media ? s.media.resume : s.queue[s.index])) player.toggle();
 }

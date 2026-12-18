@@ -1,4 +1,5 @@
 pub mod auto_export;
+pub mod found_playlists;
 pub mod m3u_service;
 pub mod playlist_service;
 pub mod playlist_view;

@@ -2,6 +2,7 @@
 //! reprendre sur un autre appareil), récemment joués, position de reprise.
 //!
 //!   GET/PUT/DELETE /api/playback/queue          → la file
+//!   GET/PUT        /api/playback/media          → la radio ou l'épisode dans le lecteur
 //!   GET            /api/playback/recent         → récemment joués
 //!   POST           /api/playback/recent         → un morceau joué
 //!   POST           /api/playback/recent/remove  → en retire un
@@ -13,11 +14,11 @@ use axum::Json;
 use axum::extract::State;
 use karbon::http::AppState;
 
-use crate::service::playback::{queue_service, recent_files};
+use crate::service::playback::{queue_service, recent_files, resume_media};
 use crate::service::playlist::playlist_view;
-use crate::request::playlist::playback::{PathsRequest, PositionRequest, QueueRequest};
+use crate::request::playlist::playback::{MediaRequest, PathsRequest, PositionRequest, QueueRequest};
 use crate::request::playlist::playlist::PathRequest;
-use crate::security::guard::{ActiveProfil, ensure_path};
+use crate::security::guard::{ActiveProfil, ensure_episode, ensure_path};
 use crate::utils::http::command_reply::{Reply, json};
 
 pub struct PlaybackController;
@@ -69,6 +70,19 @@ impl PlaybackController {
     #[karbon::delete("/queue")]
     async fn clear_queue(State(state): State<AppState>, profil: ActiveProfil) -> Reply {
         json(queue_service::clear_queue(state.db.pool(), profil.id).await)
+    }
+
+    #[karbon::get("/media")]
+    async fn media(State(state): State<AppState>, profil: ActiveProfil) -> Reply {
+        json(resume_media::find(state.db.pool(), profil.id).await)
+    }
+
+    #[karbon::put("/media")]
+    async fn save_media(State(state): State<AppState>, profil: ActiveProfil, Json(payload): Json<MediaRequest>) -> Reply {
+        if let Some(id) = payload.episode_id {
+            ensure_episode(&state, &profil, id).await?;
+        }
+        json(resume_media::remember(state.db.pool(), profil.id, payload.radio_url.as_deref(), payload.episode_id).await)
     }
 
     #[karbon::get("/recent")]

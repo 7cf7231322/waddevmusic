@@ -24,6 +24,7 @@ use crate::repository::library::library_track_artist_repository::LibraryTrackArt
 use crate::repository::library::library_track_repository::LibraryTrackRepository;
 use crate::service::library::album_compilation::switch_to_compilation;
 use crate::service::library::album_folder::album_root;
+use crate::service::library::album_split;
 use crate::service::library::artist_split;
 use crate::service::library::scan_analysis::FileAnalysisResult;
 use crate::utils::string::string::{normalize_name, normalize_sort_name, split_artists};
@@ -161,14 +162,20 @@ pub(crate) async fn save_analysed_to_db(
     let album_dir = album_root(&library_file.path);
 
     if let Some(owner) = album_owner {
-        let album = LibraryAlbumRepository::insert_library_album(&mut *conn, LibraryAlbumCreate {
-            library_id, artist_id: owner.clone(), album_dir,
-            title: album_title.clone(), title_normalized: album_title_normalized,
-            year, genre, cover_url: analysis.thumbnail_url.clone(), album_type: Some("album".to_string()),
-        }).await.map_err(|e| format!("Enregistrement de l'album impossible : {}", e))?;
-        let album = switch_to_compilation(
-            &mut *conn, album, &owner, artist_album_id.is_some(), library_id,
+        let split = album_split::place(
+            &mut *conn, library_id, &album_title_normalized, &album_dir, &library_file.id, &owner, year,
         ).await?;
+        let album = match split {
+            Some(album) => album,
+            None => {
+                let album = LibraryAlbumRepository::insert_library_album(&mut *conn, LibraryAlbumCreate {
+                    library_id, artist_id: owner.clone(), album_dir,
+                    title: album_title.clone(), title_normalized: album_title_normalized,
+                    year, genre, cover_url: analysis.thumbnail_url.clone(), album_type: Some("album".to_string()),
+                }).await.map_err(|e| format!("Enregistrement de l'album impossible : {}", e))?;
+                switch_to_compilation(&mut *conn, album, &owner, artist_album_id.is_some(), library_id).await?
+            }
+        };
         library_album_id = Some(album.id.clone());
         library_album = Some(album);
     }

@@ -9,15 +9,30 @@ fn is_audio(path: &Path) -> bool {
     is_audio_path(path) || path.to_str().is_some_and(is_image_file)
 }
 
+/// Extensions des listes importables.
+const PLAYLIST_EXTENSIONS: [&str; 3] = ["m3u", "m3u8", "xspf"];
+
+fn is_playlist(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| PLAYLIST_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
+}
+
+/// Ce qu'un dossier contient d'utile, et ses sous-dossiers lus en partie ou pas du tout (leurs fichiers manquent ici).
+#[derive(Default)]
+pub struct Listing {
+    pub files: Vec<PathBuf>,
+    /// Feuilles CUE.
+    pub sheets: Vec<PathBuf>,
+    /// Listes .m3u, .m3u8 et .xspf.
+    pub playlists: Vec<PathBuf>,
+    pub unreadable: Vec<PathBuf>,
+}
+
 /// `on_progress` reçoit le nombre de fichiers trouvés ; faux arrête le parcours.
-/// `sheets` reçoit les feuilles CUE ; `unreadable`, les dossiers lus en partie ou pas du tout : leurs fichiers manquent au listage.
 /// Sans récursion, et chaque dossier n'est lu qu'une fois : une jonction qui boucle
 /// (vieux disque système, « Application Data ») ne fait plus tourner le scan sans fin.
 pub fn read_dir_deep_with_progress(
     directory: &str,
-    files: &mut Vec<PathBuf>,
-    sheets: &mut Vec<PathBuf>,
-    unreadable: &mut Vec<PathBuf>,
+    listing: &mut Listing,
     on_progress: &mut dyn FnMut(usize) -> bool,
 ) -> bool {
     let mut visited: HashSet<PathBuf> = HashSet::new();
@@ -32,7 +47,7 @@ pub fn read_dir_deep_with_progress(
             Ok(e) => e,
             Err(e) => {
                 tracing::warn!("Impossible de lire le dir {:?}: {}", dir, e);
-                unreadable.push(dir);
+                listing.unreadable.push(dir);
                 continue;
             }
         };
@@ -51,22 +66,24 @@ pub fn read_dir_deep_with_progress(
                     subdirs.push(path);
                 }
             } else if is_audio(&path) {
-                files.push(path);
-                if !on_progress(files.len()) {
+                listing.files.push(path);
+                if !on_progress(listing.files.len()) {
                     return false;
                 }
             } else if is_sheet(&path) {
-                sheets.push(path);
+                listing.sheets.push(path);
+            } else if is_playlist(&path) {
+                listing.playlists.push(path);
             }
         }
         if partial {
-            unreadable.push(dir.clone());
+            listing.unreadable.push(dir.clone());
         }
         // Pile : à l'envers pour garder l'ordre de lecture.
         stack.extend(subdirs.into_iter().rev());
     }
 
-    on_progress(files.len())
+    on_progress(listing.files.len())
 }
 
 /// Corbeille et données système Windows : jamais de musique, parfois des milliers d'entrées.
@@ -87,6 +104,7 @@ mod tests {
         fs::write(d.join("A/un.flac"), b"").unwrap();
         fs::write(d.join("A/B/deux.MP3"), b"").unwrap();
         fs::write(d.join("A/note.txt"), b"").unwrap();
+        fs::write(d.join("A/Route.XSPF"), b"").unwrap();
         fs::create_dir_all(d.join("$RECYCLE.BIN")).unwrap();
         fs::write(d.join("$RECYCLE.BIN/efface.flac"), b"").unwrap();
         d
@@ -95,9 +113,10 @@ mod tests {
     #[test]
     fn finds_audio_and_skips_recycle_bin() {
         let d = test_dir("parcours");
-        let mut files = Vec::new();
-        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut Vec::new(), &mut |_| true);
-        let mut names: Vec<_> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().to_string()).collect();
+        let mut listing = Listing::default();
+        read_dir_deep_with_progress(d.to_str().unwrap(), &mut listing, &mut |_| true);
+        assert_eq!(listing.playlists, [d.join("A").join("Route.XSPF")]);
+        let mut names: Vec<_> = listing.files.iter().map(|f| f.file_name().unwrap().to_string_lossy().to_string()).collect();
         names.sort();
         assert_eq!(names, ["deux.MP3", "un.flac"]);
         let _ = fs::remove_dir_all(&d);
@@ -116,9 +135,9 @@ mod tests {
             .map(|o| o.status.success())
             .unwrap_or(false);
         assert!(ok, "mklink /J indisponible");
-        let mut files = Vec::new();
-        read_dir_deep_with_progress(d.to_str().unwrap(), &mut files, &mut Vec::new(), &mut Vec::new(), &mut |_| true);
-        assert_eq!(files.len(), 2);
+        let mut listing = Listing::default();
+        read_dir_deep_with_progress(d.to_str().unwrap(), &mut listing, &mut |_| true);
+        assert_eq!(listing.files.len(), 2);
         let _ = fs::remove_dir(d.join("A").join("B").join("retour"));
         let _ = fs::remove_dir_all(&d);
     }

@@ -29,7 +29,8 @@
     $effect(() => {
         const nom = media?.title;
         titre = null;
-        if (!nom) return;
+        // Retrouvée à l'ouverture, pas encore lancée : aucun titre à l'antenne
+        if (!nom || media?.resume) return;
         const lire = async () => {
             const { result } = await sendJson<{ title: string | null; station: string } | null>("/api/radios/status");
             if (media?.title === nom) titre = result?.data?.title ?? null;

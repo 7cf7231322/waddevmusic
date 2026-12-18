@@ -2,11 +2,13 @@
 // Titre d'une page d'album en vue grille (0.4) : numéro (lecture au survol), jaquette, titre, invités, durée, j'aime.
 import Icon from "@iconify/svelte";
 import { t } from "$lib/i18n/i18n";
+import VersionChip from "$lib/components/library/quality/VersionChip.svelte";
 import TrackContextMenu from "$lib/components/ui/contextmenu/TrackContextMenu.svelte";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import SelectionCheck from "$lib/components/ui/selection/SelectionCheck.svelte";
 import { liked } from "$lib/stores/playlist/like.store";
 import { currentTrack } from "$lib/stores/player/player.store";
+import { versions } from "$lib/stores/library/versions.store";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { trackPrefs } from "$lib/stores/library/trackColumns.store";
 import { playRow, preloadRow } from "$lib/actions/library/PlayAction";
@@ -24,6 +26,7 @@ let {
     sousTitre = null,
     numero = null,
     marque = false,
+    qualites = false,
     onremove,
     removeLabel,
 }: {
@@ -42,6 +45,8 @@ let {
     numero?: number | null;
     /** Le titre de la page (fiche d'un morceau) : fond marqué. */
     marque?: boolean;
+    /** Page d'album ou d'artiste : un titre en plusieurs qualités n'y est qu'une fois, et se choisit. */
+    qualites?: boolean;
     /** « Retirer » dans le menu contextuel (playlist, likés). */
     onremove?: (track: TrackListRow) => void;
     removeLabel?: string;
@@ -52,10 +57,10 @@ const densite = $derived($rowDensity);
 const hauteur = $derived(densite === "compact" ? "h-11" : densite === "airy" ? "h-20" : "h-16");
 const pochette = $derived(densite === "compact" ? "w-8 h-8" : densite === "airy" ? "w-14 h-14" : "w-11.5 h-11.5");
 const colonnes = $derived(
-    !jaquette ? "grid-cols-[32px_minmax(0,1fr)_48px_72px]"
-    : densite === "compact" ? "grid-cols-[32px_32px_minmax(0,1fr)_48px_72px]"
-    : densite === "airy" ? "grid-cols-[32px_56px_minmax(0,1fr)_48px_72px]"
-    : "grid-cols-[32px_46px_minmax(0,1fr)_48px_72px]"
+    !jaquette ? "grid-cols-[32px_minmax(0,1fr)_auto_48px_72px]"
+    : densite === "compact" ? "grid-cols-[32px_32px_minmax(0,1fr)_auto_48px_72px]"
+    : densite === "airy" ? "grid-cols-[32px_56px_minmax(0,1fr)_auto_48px_72px]"
+    : "grid-cols-[32px_46px_minmax(0,1fr)_auto_48px_72px]"
 );
 
 let contextMenu = $state<{ x: number; y: number } | null>(null);
@@ -64,7 +69,8 @@ const selection = $derived($selectionStore);
 const coche = $derived(selection.active && selection.ids.has(track.id));
 const unClic = $derived($trackPrefs.single_click_play === "true");
 // Le morceau du lecteur (pas une radio ni un épisode) : égaliseur, figé en pause.
-const enCours = $derived($currentTrack.path === track.path);
+const enCours = $derived($currentTrack.path === track.path || (qualites && $versions.sameSong($currentTrack.path, track.path)));
+const qualite = $derived(qualites ? $versions.mark(track) : null);
 const joue = $derived(enCours && $currentTrack.playing);
 const invite = $derived(sousTitre ?? (track.artist && track.artist !== artisteAlbum ? track.artist : null));
 
@@ -137,6 +143,8 @@ const ib = "w-8.5 h-8.5 shrink-0 flex items-center justify-center rounded-[9px] 
             <p class="truncate text-[12.5px] text-(--rg-mu)" title={invite}>{invite}</p>
         {/if}
     </div>
+
+    <div class="flex">{#if qualite}<VersionChip mark={qualite} path={track.path} />{/if}</div>
 
     <span class="text-right text-sm tabular-nums text-(--rg-mu)">{minutesSeconds(track.duration)}</span>
 

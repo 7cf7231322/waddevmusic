@@ -2,14 +2,16 @@
 // Genres : les filtres vivent dans l'adresse (ils survivent au retour et passent aux fiches),
 // plusieurs choix d'une même section s'additionnent, les sections se cumulent.
 import type { AlbumListRow, ArtistCombo, TrackCombo, TrackListRow } from "$lib/types/response/library";
-import { trackQuality } from "$lib/utils/facets";
-import { albumTier } from "$lib/utils/quality";
+import { hasSound, trackQuality } from "$lib/utils/quality";
 import { decadeOf } from "$lib/utils/period";
 import { BEFORE, decadeKey, GENRE_TIERS, type GenreTier } from "$lib/utils/genreFilter";
 
 /** Interrupteurs propres à certaines vues. */
 export type Flag = "untagged" | "no_cover" | "favorites" | "no_portrait";
 const FLAGS: Flag[] = ["untagged", "no_cover", "favorites", "no_portrait"];
+
+/** Axe d'une fiche (genre, période, qualité) : celui qui la définit n'est pas proposé. */
+export type Axis = "genre" | "period" | "quality";
 
 /** Types d'album, dans l'ordre du panneau. */
 export const ALBUM_TYPES = ["album", "single", "ep", "compilation"] as const;
@@ -20,8 +22,8 @@ export type ListFilters = {
     genres: string[];
     /** Décennies (1990…), 0 = avant 1960. */
     decades: number[];
-    /** Une année précise, venue d'un lien (fiche d'un album ou d'un titre). */
-    year: number | null;
+    /** Années précises ; avec les décennies, une seule section : l'une ou l'autre suffit. */
+    years: number[];
     tiers: GenreTier[];
     formats: string[];
     /** Types d'album (Albums, Années). */
@@ -57,7 +59,7 @@ export function listPills(
         ...(f.min > 1 ? [{ cle: "min", label: minLabel(f.min), retirer: () => apply({ ...f, min: 1 }) }] : []),
         ...f.genres.map((g) => ({ cle: `g${g}`, label: g, retirer: () => apply({ ...f, genres: f.genres.filter((x) => x !== g) }) })),
         ...f.decades.map((d) => ({ cle: `d${d}`, label: decadeName(d), retirer: () => apply({ ...f, decades: f.decades.filter((x) => x !== d) }) })),
-        ...(f.year ? [{ cle: "year", label: String(f.year), retirer: () => apply({ ...f, year: null }) }] : []),
+        ...f.years.map((y) => ({ cle: `y${y}`, label: String(y), retirer: () => apply({ ...f, years: f.years.filter((x) => x !== y) }) })),
         ...f.tiers.map((q) => ({ cle: `q${q}`, label: t(`quality_view.tier_${q}`), retirer: () => apply({ ...f, tiers: f.tiers.filter((x) => x !== q) }) })),
         ...f.formats.map((x) => ({ cle: `f${x}`, label: x, retirer: () => apply({ ...f, formats: f.formats.filter((y) => y !== x) }) })),
         ...f.types.map((x) => ({ cle: `t${x}`, label: t(`album_view.type_${x}`), retirer: () => apply({ ...f, types: f.types.filter((y) => y !== x) }) })),
@@ -65,13 +67,13 @@ export function listPills(
     ];
 }
 
-export const NO_FILTERS: ListFilters = { genres: [], decades: [], year: null, tiers: [], formats: [], types: [], min: 1, flags: [] };
+export const NO_FILTERS: ListFilters = { genres: [], decades: [], years: [], tiers: [], formats: [], types: [], min: 1, flags: [] };
 
 export const hasFlag = (f: ListFilters, flag: Flag) => f.flags.includes(flag);
 
 /** Le nombre de filtres appliqués (badge du bouton). */
 export const countFilters = (f: ListFilters) =>
-    f.genres.length + f.decades.length + (f.year ? 1 : 0) + f.tiers.length + f.formats.length + f.types.length + (f.min > 1 ? 1 : 0) + f.flags.length;
+    f.genres.length + f.decades.length + f.years.length + f.tiers.length + f.formats.length + f.types.length + (f.min > 1 ? 1 : 0) + f.flags.length;
 
 export const toggleIn = <T>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -84,11 +86,10 @@ const LEGACY = ["genre", "annee", "quality", "group", "missing_cover"];
 
 export function readListFilters(p: URLSearchParams): ListFilters {
     const min = parseInt(p.get("min") ?? "", 10);
-    const year = parseInt(p.get("year") ?? "", 10);
     const f: ListFilters = {
         genres: [...new Set(liste(p.get("genres"), "|"))],
         decades: [...new Set(liste(p.get("decades")).map(Number).filter((d) => Number.isInteger(d) && (d === BEFORE || (d >= 1900 && d % 10 === 0))))].sort((a, b) => a - b),
-        year: year >= 1000 && year <= 9999 ? year : null,
+        years: [...new Set(liste(p.get("year")).map(Number).filter((y) => Number.isInteger(y) && y >= 1000 && y <= 9999))].sort((a, b) => b - a),
         tiers: GENRE_TIERS.filter((t) => liste(p.get("tiers")).includes(t)),
         formats: [...new Set(liste(p.get("formats")).map((x) => x.toUpperCase()).filter((x) => /^[A-Z0-9]{1,12}$/.test(x)))],
         types: ALBUM_TYPES.filter((x) => liste(p.get("types")).includes(x)),
@@ -104,7 +105,7 @@ export function readListFilters(p: URLSearchParams): ListFilters {
     if (annee) {
         const y = Number(annee[1]);
         if (annee[2]) f.decades = [...new Set([...f.decades, decadeKey(decadeOf(y))])];
-        else f.year ??= y;
+        else if (!f.years.includes(y)) f.years = [...f.years, y];
     }
     const quality = p.get("quality") as GenreTier | null;
     if (quality && GENRE_TIERS.includes(quality) && !f.tiers.length) f.tiers = [quality];
@@ -119,7 +120,7 @@ export function writeListFilters(p: URLSearchParams, f: ListFilters, keepLegacy 
     const set = (k: string, v: string) => (v ? p.set(k, v) : p.delete(k));
     set("genres", f.genres.join("|"));
     set("decades", f.decades.join(","));
-    set("year", f.year ? String(f.year) : "");
+    set("year", f.years.join(","));
     set("tiers", f.tiers.join(","));
     set("formats", f.formats.join(","));
     set("types", f.types.join(","));
@@ -149,42 +150,43 @@ export function matchesGenres(genre: string | null | undefined, f: ListFilters):
 }
 
 export function matchesYear(year: number | null | undefined, f: ListFilters): boolean {
-    if (f.year && year !== f.year) return false;
+    if (!f.decades.length && !f.years.length) return true;
     const d = decadeOfYear(year);
-    return !f.decades.length || (d != null && f.decades.includes(d));
+    return (d != null && f.decades.includes(d)) || (!!year && f.years.includes(year));
 }
 
-/** Un album : genre, année, niveau (le plus faible de ses titres), formats, type, pochette. */
+/** Un album : genre, année, niveau et format (d'un même titre), type, pochette. */
 export function albumMatches(a: AlbumListRow, f: ListFilters): boolean {
     return (
         matchesGenres(a.genre, f) &&
         matchesYear(a.year, f) &&
-        (!f.tiers.length || f.tiers.includes(albumTier(a).key as GenreTier)) &&
-        (!f.formats.length || albumFormats(a).some((x) => f.formats.includes(x))) &&
+        hasSound(a, f.tiers, f.formats) &&
         (!f.types.length || f.types.includes(a.album_type as AlbumType)) &&
         (!hasFlag(f, "no_cover") || !a.cover_url)
     );
 }
 
-/** Formats d'un album, en majuscules. */
-export function albumFormats(a: AlbumListRow): string[] {
-    return [...new Set((a.formats ?? "").split(",").map((x) => x.trim().toUpperCase()).filter(Boolean))];
-}
+/** Un titre a une pochette : celle de son album, sinon la sienne (playlists, sans albums). */
+export const trackHasCover = (x: TrackListRow, album: AlbumListRow | undefined) => !!(album ? album.cover_url : x.thumbnail_path);
+
+/** L'année d'un titre : celle de son album, sinon la sienne. */
+export const trackYearOf = (x: TrackListRow, album: AlbumListRow | undefined) => album?.year || parseInt(x.year ?? "", 10) || null;
 
 /**
- * Un titre d'une fiche (période, artiste) : genre, année (celle de l'album, sinon la sienne),
- * niveau, format, compilation et pochette (de son album).
+ * Un titre d'une fiche (période, artiste, playlist) : genre, année (celle de l'album, sinon la
+ * sienne), niveau, format, compilation et pochette (de son album), favori.
  */
 export function trackMatches(x: TrackListRow, f: ListFilters, album: AlbumListRow | undefined): boolean {
     const tier = trackQuality(x);
     const format = (x.audio_format ?? "").toUpperCase();
     return (
         matchesGenres(x.genre, f) &&
-        matchesYear(album?.year || parseInt(x.year ?? "", 10) || null, f) &&
+        matchesYear(trackYearOf(x, album), f) &&
         (!f.tiers.length || (tier !== "unknown" && f.tiers.includes(tier))) &&
         (!f.formats.length || (!!format && f.formats.includes(format))) &&
         (!f.types.length || (!!album && f.types.includes(album.album_type as AlbumType))) &&
-        (!hasFlag(f, "no_cover") || !album?.cover_url)
+        (!hasFlag(f, "no_cover") || !trackHasCover(x, album)) &&
+        (!hasFlag(f, "favorites") || x.favorite)
     );
 }
 
@@ -229,7 +231,8 @@ export function artistMatches(
     combos?: { list: ArtistCombo[] | undefined; genres: string[] },
     ignoreMin = false,
 ): boolean {
-    if (!ignoreMin && a.total_albums < f.min) return false;
+    // 1 = sans filtre : les artistes sans album à eux restent dans « Tous les artistes ».
+    if (!ignoreMin && f.min > 1 && a.total_albums < f.min) return false;
     if (hasFlag(f, "no_portrait") && a.thumbnail_path) return false;
     if (!combos || !narrowsArtistTracks(f)) return true;
     return (combos.list ?? []).some((c) => artistComboMatches(c, combos.genres, f));

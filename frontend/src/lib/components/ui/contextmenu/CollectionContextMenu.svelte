@@ -16,7 +16,9 @@
   import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
   import { shuffled } from "$lib/actions/library/PlayAction";
   import DeezerCoverSearchPopin from "$lib/components/library/common/popin/DeezerCoverSearchPopin.svelte";
-  import type { TrackListRow } from "$lib/types/response/library";
+  import AlbumSplitPopin from "$lib/components/library/album/split/AlbumSplitPopin.svelte";
+  import { reuniteAlbum } from "$lib/actions/library/AlbumSplitAction";
+  import type { AlbumSplitInfo, TrackListRow } from "$lib/types/response/library";
   import type { Playlist } from "$lib/types/response/playlist";
 
   type Props = {
@@ -48,6 +50,13 @@
   let showPlaylistSub = $state(false);
   let showCoverSub = $state(false);
   let showDeezerSearch = $state(false);
+  let showSplit = $state(false);
+  // « Réunir les albums » : seulement pour un album issu d'une séparation.
+  let siblings = $state(0);
+  $effect(() => {
+    if (type !== "album" || !albumId || libraryId == null) return;
+    sendJson<AlbumSplitInfo>(`/api/libraries/${libraryId}/albums/${albumId}/split`).then(({ result }) => (siblings = result?.data?.siblings ?? 0));
+  });
   let fichier = $state<HTMLInputElement | null>(null);
 
   const playAllKey = $derived(
@@ -117,6 +126,12 @@
       : { type: "error", title: $t("notify.error"), message: $t("msg.action_non_autorisee") });
   }
 
+  function handleReunite() {
+    const m = { albumId, libraryId, title };
+    onclose();
+    if (m.albumId && m.libraryId != null) void reuniteAlbum(m.libraryId, m.albumId, m.title);
+  }
+
   async function handleFetchCover() {
     if (!albumId) return;
     loading = true;
@@ -158,7 +173,7 @@
   const separateur = "h-px mx-3 my-1 bg-(--rg-bd) dark:bg-white/8";
 </script>
 
-{#if !showDeezerSearch}
+{#if !showDeezerSearch && !showSplit}
 <ContextMenuShell {x} {y} largeur={220} placement="clamp" defilant class="w-55" {onclose}>
   <div class="px-3.5 py-1.5 mb-1">
     <p class="text-[10px] uppercase tracking-widest text-(--rg-mu) truncate">{title}</p>
@@ -205,6 +220,20 @@
       <Icon icon="lucide:table-properties" width="14" class="opacity-60" />
       {$t("workshop.fix_tags")}
     </button>
+  {/if}
+
+  {#if type === "album" && albumId && libraryId != null}
+    {#if !(onedittags && isAdmin)}<div class={separateur}></div>{/if}
+    <button class={item} onclick={() => (showSplit = true)}>
+      <Icon icon="lucide:split" width="14" class="opacity-60" />
+      {$t("album_split.menu_split")}
+    </button>
+    {#if siblings > 0}
+      <button class={item} onclick={handleReunite}>
+        <Icon icon="lucide:merge" width="14" class="opacity-60" />
+        {$t("album_split.menu_reunite")}
+      </button>
+    {/if}
   {/if}
 
   <div class={separateur}></div>
@@ -281,4 +310,8 @@
 {#if showDeezerSearch && albumId}
   <DeezerCoverSearchPopin {albumId} initialQuery={artistName ? `${artistName} ${title}` : title}
                           onclose={() => { showDeezerSearch = false; onclose(); }} {oncover} />
+{/if}
+
+{#if showSplit && albumId && libraryId != null}
+  <AlbumSplitPopin {libraryId} {albumId} {title} {onclose} />
 {/if}

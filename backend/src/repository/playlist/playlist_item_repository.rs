@@ -137,6 +137,17 @@ impl PlaylistItemRepository {
         Ok(next_index)
     }
 
+    /// Morceaux de la playlist, dans l'ordre.
+    pub async fn track_ids<'e, E>(exec: E, playlist_id: i64) -> Result<Vec<String>, Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+    {
+        sqlx::query_scalar("SELECT library_track_id FROM playlist_items WHERE playlist_id = ? ORDER BY sort_index, id")
+            .bind(playlist_id)
+            .fetch_all(exec)
+            .await
+    }
+
     pub async fn delete_playlist_item<'e, E>(exec: E, id: i64) -> Result<u64, Error>
     where
         E: sqlx::Executor<'e, Database = sqlx::Sqlite>

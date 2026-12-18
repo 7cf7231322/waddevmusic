@@ -6,6 +6,7 @@
   const id = $props.id();
 
   const TEINTES: Record<PalierPiste, [string, string, string]> = {
+    dsd: ["#d8b4fe", "#7e3fb8", "#f3e8ff"],
     hires: ["#fcd877", "#d98a1c", "#fff3cc"],
     lossless: ["#4ade80", "#15803d", "#c9f7d9"],
     lossy: ["#a3b1c4", "#4b5a70", "#e3e9f1"],

@@ -17,7 +17,7 @@
     import { isButtonShown, type ButtonKey } from "$lib/config/shownButtons";
     import { miniPlayerActive, toggleMiniPlayer } from "$lib/stores/ui/miniPlayer.store";
     import { shellSettings } from "$lib/stores/ui/shellSettings.store";
-    import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
+    import { sidebarEmptyCollapsed, sidebarOpen } from "$lib/stores/ui/sidebar.store";
 
     const replie = $derived($shellSettings.sidebar_collapsed);
     // Boutons masqués dans Apparence › Boutons affichés (#61)
@@ -46,7 +46,7 @@
         <span class="hidden md:flex">
             <SidebarButton
                 icon={replie ? "material-symbols:left-panel-open-outline-rounded" : "material-symbols:left-panel-close-outline-rounded"}
-                label={replie ? $t("sidebar.expand") : $t("sidebar.collapse")}
+                label={replie && $sidebarEmptyCollapsed ? $t("sidebar.show") : replie ? $t("sidebar.expand") : $t("sidebar.collapse")}
                 taille={18}
                 onclick={() => shellSettings.toggle("sidebar_collapsed")}
             />

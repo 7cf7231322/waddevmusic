@@ -30,7 +30,7 @@ use crate::controller::install::InstallController;
 use crate::controller::library::{BrowseController, CoverController, LibraryController};
 use crate::controller::online::{OnlineFeaturesController, PodcastController, RadioController, ScrobbleController};
 use crate::controller::output::{LocalPlayerController, NetworkPlayerController};
-use crate::controller::playlist::{PlaybackController, PlaylistController};
+use crate::controller::playlist::{FoundPlaylistController, PlaybackController, PlaylistController};
 use crate::controller::stream::StreamController;
 use crate::controller::tags::TagsController;
 use crate::security::guard::InstallToken;
@@ -115,5 +115,6 @@ fn api_routes() -> Router<AppState> {
         .nest(RadioController::prefix(), RadioController::router())
         .nest(ScrobbleController::prefix(), ScrobbleController::router())
         .nest(PlaylistController::prefix(), PlaylistController::router())
+        .nest(FoundPlaylistController::prefix(), FoundPlaylistController::router())
         .nest(PlaybackController::prefix(), PlaybackController::router())
 }

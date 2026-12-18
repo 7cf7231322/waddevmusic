@@ -8,6 +8,7 @@ import { goto } from "$app/navigation";
 import { t, lang } from "$lib/i18n/i18n";
 import { formatNumber } from "$lib/utils/format";
 import { sendJson } from "$lib/api/json";
+import { versions } from "$lib/stores/library/versions.store";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { viewMode } from "$lib/stores/library/viewMode.store";
 import { rowDensity } from "$lib/stores/library/rowDensity.store";
@@ -77,10 +78,10 @@ let defilement = $state<HTMLDivElement | null>(null);
 // ─── Titres : la première page vient du chargement, les suivantes s'y ajoutent ───
 // Les pages suivantes s'ajoutent ; un nouveau chargement repart de la première.
 let charges = $derived<TrackListRow[]>(data.tracks);
-// Les titres affichés : ceux que gardent les filtres reçus (l'année est celle de leur album).
-const tracks = $derived(
-  resserre ? charges.filter((x) => trackMatches(x, herites, x.album_id ? albumsParId.get(x.album_id) : undefined)) : charges,
-);
+// Les titres affichés, une ligne chacun : ceux que gardent les filtres reçus (l'année est celle de leur album).
+const tracks = $derived($versions.shown(
+  resserre ? $versions.onMain(charges).filter((x) => trackMatches(x, herites, x.album_id ? albumsParId.get(x.album_id) : undefined)) : charges,
+));
 let suite = $state(false);
 $effect(() => {
   void data.tracks;
@@ -147,7 +148,7 @@ const albumsPropres = $derived(albums.filter((a) => !a.participation));
 const participations = $derived(albums.filter((a) => a.participation));
 const duree = $derived(artist?.total_duration || tracks.reduce((s, x) => s + (x.duration ?? 0), 0));
 const nbAlbums = $derived(albumsPropres.length);
-const nbTitres = $derived(resserre ? tracks.length : data.totalTracks || tracks.length);
+const nbTitres = $derived(resserre ? tracks.length : data.totalTracks - (charges.length - tracks.length) || tracks.length);
 // Années de sortie et leurs décennies, chacune menant à sa page (Années).
 const ansSortie = $derived([...new Set(albumsPropres.map((a) => a.year ?? 0).filter(isDated))].sort((a, b) => a - b));
 const decenniesSortie = $derived([...new Set(ansSortie.map(decadeOf))]);
@@ -325,7 +326,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
   <TrackColumns items={pistes} key={(x) => x.id}>
     {#snippet row(track, i)}
       <AlbumTrackRow {libraryId} {track} tracks={ordreLecture} jaquette={jaquettes} artisteAlbum={artist?.name ?? null}
-                     position={i + 1} numero={aPlat ? i + 1 : null}
+                     qualites position={i + 1} numero={aPlat ? i + 1 : null}
                      sousTitre={aPlat ? [track.album, track.year].filter(Boolean).join(" · ") : null} />
     {/snippet}
   </TrackColumns>
@@ -343,7 +344,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
     </span>
     <b class="truncate text-[15px] text-(--rg-tx)">{artist?.name}</b>
   {/snippet}
-  {#snippet barre()}<SelectionToggle /><ViewModeSwitch class="bg-(--rg-carte)/80" />{/snippet}
+  {#snippet barre()}<ViewModeSwitch class="bg-(--rg-carte)/80" /><SelectionToggle />{/snippet}
 
     <!-- ─── En-tête ─── -->
     <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-7">
@@ -469,7 +470,7 @@ const sortArrow = (cle: string) => (tri === cle ? (sens === "asc" ? "material-sy
         {/if}
       {:else}
         <LibraryTrackTable {libraryId} tracks={ordreLecture} columns={colonnes} {largeurs} barreHorizontale sortKey={groupe ? null : tri} sortDir={sens}
-                           colle={groupe ? null : 60} positions={groupe}
+                           colle={groupe ? null : 60} positions={groupe} qualites
                            groupes={groupe ? groupes.map((g) => ({ cle: g.cle, pistes: g.pistes, ouvert: ouverts.has(g.cle) })) : null}
                            {enteteGroupe}
                            onsort={(cle, dir) => { tri = cle; sens = dir; openFirst(); }} />

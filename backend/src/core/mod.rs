@@ -1,3 +1,5 @@
+pub mod album_split;
+pub mod album_versions;
 pub mod amp_remote;
 pub mod audio_analyser;
 pub mod audio_lyrics;

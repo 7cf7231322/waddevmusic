@@ -240,17 +240,14 @@ pub async fn get_playlist_tracks(
     tracks_of(pool, playlist_id).await
 }
 
-/// Importe des listes .m3u / .m3u8 : une playlist par fichier.
+/// Importe une liste .m3u / .m3u8 / .xspf envoyée sous le nom `file_name`.
 pub async fn playlist_import_m3u(
     pool: &SqlitePool,
     profile_id: i64,
-    paths: Vec<String>,
-) -> Result<Vec<crate::service::playlist::m3u_service::M3uImport>, String> {
-    let mut out = Vec::new();
-    for p in paths {
-        out.push(crate::service::playlist::m3u_service::import(pool, profile_id, std::path::Path::new(&p)).await?);
-    }
-    Ok(out)
+    file_name: &str,
+    content: Vec<u8>,
+) -> Result<Option<crate::service::playlist::m3u_service::M3uImport>, String> {
+    crate::service::playlist::m3u_service::import(pool, profile_id, std::path::Path::new(file_name), content).await
 }
 
 /// Exporte la playlist en .m3u ; rend (écrits, laissés de côté faute de chemin).

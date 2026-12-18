@@ -9,7 +9,7 @@
 //!   GET/POST/DEL /api/playlists/liked            → titres aimés
 //!   …/smart/*                                    → playlists intelligentes (règles, aperçu)
 //!   GET          /api/playlists/{id}/m3u         → export M3U (téléchargement)
-//!   POST         /api/playlists/m3u              → import M3U (fichier envoyé)
+//!   POST         /api/playlists/m3u              → import M3U ou XSPF (fichier envoyé)
 
 use axum::Json;
 use axum::extract::{Multipart, Path, State};
@@ -30,9 +30,9 @@ use crate::utils::http::http_response::{FieldErrors, HttpResponse};
 use crate::utils::storage::data_path;
 use crate::validator::{color, string};
 use crate::utils::http::command_reply::{CommandError, Reply, json, ok, invalid};
-use crate::utils::http::uploaded_file::{uploaded_file, Upload};
+use crate::utils::http::uploaded_file::{named_file, Upload};
 
-/// Taille maximale d'un fichier M3U envoyé.
+/// Taille maximale d'une liste envoyée.
 const M3U_MAX_BYTES: usize = 5 * 1024 * 1024;
 
 /// Nom et couleur d'une playlist ; `None` s'ils sont valides.
@@ -284,23 +284,22 @@ impl PlaylistController {
             .into_response())
     }
 
-    /// Importe un fichier M3U envoyé : ses morceaux trouvés dans les
+    /// Importe une liste M3U ou XSPF envoyée : ses morceaux trouvés dans les
     /// bibliothèques du profil forment une nouvelle playlist.
     #[karbon::post("/m3u")]
     async fn import_m3u(State(state): State<AppState>, profil: ActiveProfil, multipart: Multipart) -> Reply {
-        //Un M3U est du texte : pas de signature à vérifier, seulement la taille
-        let content = match uploaded_file(multipart, M3U_MAX_BYTES).await? {
+        //Une liste est du texte : pas de signature à vérifier, seulement la taille
+        let (name, upload) = named_file(multipart, M3U_MAX_BYTES).await?;
+        let content = match upload {
             Upload::File(bytes) => bytes,
             Upload::TooLarge => return invalid("file", "file_too_large_5mb", "Fichier trop volumineux (5 Mo au plus)."),
             Upload::Missing => return invalid("file", "file_missing", "Aucun fichier reçu."),
         };
-        let path = data_path("uploads").join(format!("{}.m3u", uuid::Uuid::new_v4()));
-        tokio::fs::write(&path, content).await.map_err(|e| AppError::internal(e, "Import impossible"))?;
-        let file = path.display().to_string();
-
-        let result = playlist_service::playlist_import_m3u(state.db.pool(), profil.id, vec![file.clone()]).await;
-        let _ = std::fs::remove_file(&file);
-
-        json(result)
+        match playlist_service::playlist_import_m3u(state.db.pool(), profil.id, &name, content.to_vec()).await {
+            //Une liste envoyée, une réponse : le tableau reste celui que lisent les applications
+            Ok(Some(import)) => ok(vec![import]),
+            Ok(None) => invalid("file", "playlist_no_match", "Aucun titre de cette liste n'est dans la bibliothèque : playlist non créée."),
+            Err(e) => json(Err::<(), _>(e)),
+        }
     }
 }

@@ -105,12 +105,35 @@ pub struct MixQuery {
 #[derive(Debug, Deserialize)]
 pub struct AlbumTracksRequest {
     pub albums: Vec<String>,
+    /// Seulement ces qualités (« 5|FLAC|24|96000 », « 3|MP3 ») ; absent : tous les titres.
+    pub sounds: Option<Vec<String>>,
+}
+
+/// Payload de POST /api/libraries/{id}/albums/{id}/split : les morceaux de chaque album voulu.
+#[derive(Debug, Deserialize)]
+pub struct AlbumSplitRequest {
+    pub groups: Vec<Vec<String>>,
+}
+
+/// Payload de PUT /api/libraries/versions/album : la qualité d'un album (toutes ses fiches), `null` la préférée.
+#[derive(Debug, Deserialize)]
+pub struct AlbumVersionRequest {
+    pub albums: Vec<String>,
+    pub sound: Option<String>,
+}
+
+/// Payload de PUT /api/libraries/versions/song : les fichiers d'un titre et celui choisi, `null` celui de l'album.
+#[derive(Debug, Deserialize)]
+pub struct SongVersionRequest {
+    pub files: Vec<String>,
+    pub picked: Option<String>,
 }
 
 /// Payload de POST /api/libraries/{id}/mix/albums : les albums où tirer le mix.
 #[derive(Debug, Deserialize)]
 pub struct AlbumMixRequest {
     pub albums: Vec<String>,
+    pub sounds: Option<Vec<String>>,
     pub limit: Option<i64>,
 }
 

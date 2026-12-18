@@ -2,6 +2,7 @@ import { get } from "svelte/store";
 import type { PageLoad } from "./$types";
 
 import { sendJson } from "$lib/api/json";
+import { versions } from "$lib/stores/library/versions.store";
 import { tagWorkshop } from "$lib/stores/library/tagWorkshop.store";
 import type { AlbumDetailRow, TrackListRow } from "$lib/types/response/library";
 import type { WorkshopTrack } from "$lib/types/response/tags";
@@ -20,12 +21,13 @@ export const load: PageLoad = async ({ params, url, fetch, depends }) => {
 
     if (albumId) {
         const base = `/api/libraries/${params.id}/albums/${albumId}`;
+        // Toutes les qualités de l'album : chaque fichier a ses tags.
         const [a, list] = await Promise.all([
             sendJson<AlbumDetailRow>(base, "GET", undefined, fetch),
-            sendJson<TrackListRow[]>(`${base}/tracks`, "GET", undefined, fetch),
+            versions.load(fetch).then(() => versions.albumFiles(params.id, albumId, fetch)),
         ]);
         album = a.result?.data ?? null;
-        rows = list.result?.data ?? [];
+        rows = list;
         label = album?.title ?? null;
         from = `/library/${params.id}/albums/${albumId}`;
     } else {

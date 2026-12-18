@@ -5,12 +5,14 @@ import { goto } from "$app/navigation";
 import Icon from "@iconify/svelte";
 import { t, lang } from "$lib/i18n/i18n";
 import ComposerLinks from "$lib/components/library/composer/ComposerLinks.svelte";
+import VersionMenu from "$lib/components/library/quality/VersionMenu.svelte";
 import TrackContextMenu from "$lib/components/ui/contextmenu/TrackContextMenu.svelte";
 import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
 import StarRating from "$lib/components/ui/rating/StarRating.svelte";
 import SelectionCheck from "$lib/components/ui/selection/SelectionCheck.svelte";
 import { liked } from "$lib/stores/playlist/like.store";
 import { currentTrack } from "$lib/stores/player/player.store";
+import { versions } from "$lib/stores/library/versions.store";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { trackPrefs } from "$lib/stores/library/trackColumns.store";
 import { playRow, preloadRow } from "$lib/actions/library/PlayAction";
@@ -28,6 +30,7 @@ let {
     detaille = false,
     artisteSousTitre = true,
     rang = null,
+    qualites = false,
     onremove,
     removeLabel,
 }: {
@@ -43,6 +46,8 @@ let {
     artisteSousTitre?: boolean;
     /** Affiché quand les tags n'ont pas de numéro. */
     rang?: number | null;
+    /** Page d'album ou d'artiste : un titre en plusieurs qualités n'y est qu'une fois, et se choisit. */
+    qualites?: boolean;
     /** « Retirer » dans le menu contextuel (playlist, likés). */
     onremove?: (track: TrackListRow) => void;
     removeLabel?: string;
@@ -56,15 +61,11 @@ const unClic = $derived($trackPrefs.single_click_play === "true");
 // Compteur d'écoutes à jour pendant la lecture, sans recharger la page (0.4).
 const vivant = $derived(withPlayStats(track, $playStats));
 // Le morceau en cours du lecteur du navigateur (pas une radio ni un épisode).
-const enCours = $derived($currentTrack.id === track.id);
+const enCours = $derived($currentTrack.id === track.id || (qualites && $versions.sameSong($currentTrack.path, track.path)));
+let versionMenu = $state<DOMRect | null>(null);
 const joue = $derived(enCours && $currentTrack.playing);
 
 const palier = $derived(trackTier(track.audio_format, track.bits_per_sample, track.sample_rate));
-const PALIERS = {
-    hires: { cle: "tracks_view.hires", classes: "text-amber-700 border-amber-300 bg-amber-50 dark:text-[#e8c46a] dark:border-[#4a3d1c] dark:bg-[#231d0e]" },
-    lossless: { cle: "tracks_view.lossless", classes: "text-emerald-700 border-(--rg-gbd) bg-(--rg-gbg) dark:text-[#6ee7a0] dark:bg-[#0f2016]" },
-    lossy: { cle: "tracks_view.lossy", classes: "text-(--rg-mu) border-(--rg-bd) bg-(--rg-carte) dark:border-[#2a312d]" },
-};
 // « FLAC · 24 bit · 96 kHz », ou le débit pour un format avec perte.
 const fiche = $derived.by(() => {
     const f = (track.audio_format ?? "").toUpperCase();
@@ -104,7 +105,7 @@ const ib = "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg cursor-
 </script>
 
 {#snippet badge()}
-    <span class="shrink-0 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-bold tracking-[0.04em] {PALIERS[palier].classes}">{$t(PALIERS[palier].cle)}</span>
+    <span class="shrink-0 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-bold tracking-[0.04em] teinte teinte-{palier}">{$t(`tracks_view.${palier}`)}</span>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -180,10 +181,21 @@ const ib = "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg cursor-
             </div>
 
         {:else if col.widget === "quality"}
-            <span class="shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap overflow-hidden" style={w}>
-                {@render badge()}
-                <span class="text-xs text-(--rg-mu2) truncate">{formatCourt(track.audio_format, track.bits_per_sample, track.sample_rate)}</span>
-            </span>
+            {#if qualites && $versions.song(track.path)}
+                <!-- Plusieurs qualités : la cellule ouvre le choix, « 24/96 » sans le format. -->
+                <button type="button" class="shrink-0 h-7 inline-flex items-center gap-1.5 whitespace-nowrap overflow-hidden rounded-lg cursor-pointer transition-colors hover:bg-(--rg-s2)" style={w}
+                        title={$t("versions.change_song")} aria-haspopup="menu" aria-expanded={!!versionMenu}
+                        onclick={(e) => { e.stopPropagation(); versionMenu = e.currentTarget.getBoundingClientRect(); }} ondblclick={(e) => e.stopPropagation()}>
+                    {@render badge()}
+                    <span class="text-xs text-(--rg-mu2) truncate">{formatCourt(track.audio_format, track.bits_per_sample, track.sample_rate).replace(/^\S+ /, "")}</span>
+                    <Icon icon="material-symbols:keyboard-arrow-down-rounded" width="15" class="shrink-0 text-(--rg-mu)" />
+                </button>
+            {:else}
+                <span class="shrink-0 inline-flex items-center gap-1.5 whitespace-nowrap overflow-hidden" style={w}>
+                    {@render badge()}
+                    <span class="text-xs text-(--rg-mu2) truncate">{formatCourt(track.audio_format, track.bits_per_sample, track.sample_rate)}</span>
+                </span>
+            {/if}
 
         {:else if col.widget === "rating"}
             <div class="shrink-0 flex" style={w}>
@@ -227,6 +239,10 @@ const ib = "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg cursor-
         <Icon icon="material-symbols:more-horiz" width="19" />
     </button>
 </div>
+
+{#if versionMenu}
+    <VersionMenu ancre={versionMenu} path={track.path} onclose={() => (versionMenu = null)} />
+{/if}
 
 {#if contextMenu}
     <TrackContextMenu {track} x={contextMenu.x} y={contextMenu.y} {libraryId} showNavigation={true} onclose={() => (contextMenu = null)}

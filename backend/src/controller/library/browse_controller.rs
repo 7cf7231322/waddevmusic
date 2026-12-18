@@ -10,12 +10,12 @@ use axum::extract::{Path, Query, State};
 use karbon::error::{AppError, AppResult};
 use karbon::http::AppState;
 
-use crate::service::library::{catalog, composer, folder_browse, genre_mix, library_pin, search_service};
+use crate::service::library::{album_split, album_versions, catalog, composer, folder_browse, genre_mix, library_pin, search_service};
 use crate::service::playlist::sidebar_covers;
 use crate::request::playlist::playback::PathsRequest;
 use crate::request::library::library::{
-    AlbumMixRequest, AlbumTracksRequest, AlbumsQuery, GenreQuery, GenresQuery, LimitQuery, MixQuery, NameQuery, PagingQuery, PathQuery, PlayedRequest, RatingRequest,
-    SearchQuery, TracksQuery, YearsQuery,
+    AlbumMixRequest, AlbumSplitRequest, AlbumTracksRequest, AlbumVersionRequest, AlbumsQuery, GenreQuery, GenresQuery, LimitQuery, MixQuery, NameQuery, PagingQuery, PathQuery, PlayedRequest, RatingRequest,
+    SearchQuery, SongVersionRequest, TracksQuery, YearsQuery,
 };
 use crate::security::guard::{ActiveProfil, ensure_album, ensure_artist, ensure_library, ensure_path, ensure_track};
 use crate::utils::http::command_reply::{Reply, json, ok};
@@ -104,6 +104,30 @@ impl BrowseController {
         json(catalog::set_track_rating(state.db.pool(), track_id, payload.rating).await)
     }
 
+    // ─── Albums présents en plusieurs qualités ───
+
+    /// Les titres et albums du profil qui existent en plusieurs qualités, et ses choix.
+    #[karbon::get("/versions")]
+    async fn versions(State(state): State<AppState>, profil: ActiveProfil) -> Reply {
+        json(album_versions::get(state.db.pool(), profil.id).await)
+    }
+
+    #[karbon::put("/versions/album")]
+    async fn album_version(State(state): State<AppState>, profil: ActiveProfil, Json(payload): Json<AlbumVersionRequest>) -> Reply {
+        for album in &payload.albums {
+            ensure_album(&state, &profil, album).await?;
+        }
+        json(album_versions::set_album(state.db.pool(), profil.id, &payload.albums, payload.sound.as_deref()).await)
+    }
+
+    #[karbon::put("/versions/song")]
+    async fn song_version(State(state): State<AppState>, profil: ActiveProfil, Json(payload): Json<SongVersionRequest>) -> Reply {
+        for file in payload.files.iter().chain(&payload.picked) {
+            ensure_track(&state, &profil, file).await?;
+        }
+        json(album_versions::set_song(state.db.pool(), profil.id, &payload.files, payload.picked.as_deref()).await)
+    }
+
     // ─── Morceaux ───
 
     #[karbon::get("/{id}/tracks")]
@@ -178,6 +202,42 @@ impl BrowseController {
     async fn album_tracks(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>) -> Reply {
         same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
         json(catalog::get_tracks_by_album(state.db.pool(), id, album_id).await)
+    }
+
+    // ─── Séparer un album qui en contient plusieurs ───
+
+    /// Le découpage proposé, et si l'album vient déjà d'une séparation.
+    #[karbon::get("/{id}/albums/{album_id}/split")]
+    async fn album_split(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>) -> Reply {
+        same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
+        json(album_split::info(state.db.pool(), &album_id).await)
+    }
+
+    #[karbon::post("/{id}/albums/{album_id}/split")]
+    async fn split_album(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>, Json(payload): Json<AlbumSplitRequest>) -> Reply {
+        same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
+        json(album_split::split(state.db.pool(), &album_id, &payload.groups).await)
+    }
+
+    /// Annule la séparation qui vient d'être faite (dix minutes au plus).
+    #[karbon::post("/{id}/albums/{album_id}/split/undo")]
+    async fn undo_split(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>) -> Reply {
+        same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
+        json(album_split::undo_last(state.db.pool(), &album_id).await)
+    }
+
+    /// Ne plus proposer de séparer cet album.
+    #[karbon::post("/{id}/albums/{album_id}/split/ignore")]
+    async fn ignore_split(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>) -> Reply {
+        same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
+        json(album_split::dismiss_hint(state.db.pool(), &album_id).await)
+    }
+
+    /// Réunit les albums issus d'une séparation ; rend celui qui reste.
+    #[karbon::post("/{id}/albums/{album_id}/reunite")]
+    async fn reunite_album(State(state): State<AppState>, profil: ActiveProfil, Path((id, album_id)): Path<(i64, String)>) -> Reply {
+        same_library(ensure_album(&state, &profil, &album_id).await?, id)?;
+        json(album_split::reunite(state.db.pool(), &album_id).await)
     }
 
     // ─── Artistes ───
@@ -302,7 +362,7 @@ impl BrowseController {
     #[karbon::post("/{id}/mix/albums")]
     async fn mix_albums(State(state): State<AppState>, profil: ActiveProfil, Path(id): Path<i64>, Json(payload): Json<AlbumMixRequest>) -> Reply {
         ensure_library(&state, &profil, id).await?;
-        json(genre_mix::get_album_mix_tracks(state.db.pool(), id, payload.albums, payload.limit.unwrap_or(100)).await)
+        json(genre_mix::get_album_mix_tracks(state.db.pool(), id, payload.albums, payload.sounds, payload.limit.unwrap_or(100)).await)
     }
 
     /// Tous les titres d'une liste d'albums (fiche d'un niveau de qualité ou d'un de ses
@@ -310,7 +370,7 @@ impl BrowseController {
     #[karbon::post("/{id}/album-tracks")]
     async fn tracks_of_albums(State(state): State<AppState>, profil: ActiveProfil, Path(id): Path<i64>, Json(payload): Json<AlbumTracksRequest>) -> Reply {
         ensure_library(&state, &profil, id).await?;
-        json(genre_mix::get_album_tracks(state.db.pool(), id, payload.albums).await)
+        json(genre_mix::get_album_tracks(state.db.pool(), id, payload.albums, payload.sounds).await)
     }
 
     // ─── Épingles ───

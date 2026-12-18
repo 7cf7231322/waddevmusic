@@ -2,7 +2,7 @@
 // décennies, qualité, formats). Décennies, niveaux et formats de chaque genre viennent du serveur.
 import type { GenreView, TrackListRow } from "$lib/types/response/library";
 import type { QualityTierKey } from "$lib/utils/quality";
-import { trackQuality } from "$lib/utils/facets";
+import { trackQuality } from "$lib/utils/quality";
 
 export type GenreTier = Exclude<QualityTierKey, "unknown">;
 /** Du meilleur au moins bon, comme l'onglet Qualité. */

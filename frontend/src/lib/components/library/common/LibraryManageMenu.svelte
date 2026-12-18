@@ -13,6 +13,7 @@
   import { libraryStore } from "$lib/stores/library/library.store";
   import { artistCheck } from "$lib/stores/library/artistCheck.store";
   import { popinStore } from "$lib/stores/ui/popin/popin.store";
+  import { foundPlaylists } from "$lib/stores/playlist/foundPlaylists.store";
   import { toasts } from "$lib/stores/ui/popin/toast/toast.store";
   import MenuAction from "$lib/components/ui/menu/MenuAction.svelte";
   import Dialog from "$lib/components/ui/dialog/Dialog.svelte";
@@ -47,6 +48,21 @@
       if (cible === id) sansPochette = result?.data?.length ?? null;
     });
   });
+
+  // Playlists trouvées pendant l'analyse, encore à choisir : l'entrée n'existe que s'il y en a.
+  let listesTrouvees = $state(0);
+  $effect(() => {
+    const cible = id;
+    sendJson<number>(`/api/found-playlists/${cible}/count`).then(({ result }) => {
+      if (cible === id) listesTrouvees = result?.data ?? 0;
+    });
+  });
+
+  function openFound() {
+    const cible = id;
+    onclose();
+    foundPlaylists.open(cible);
+  }
 
   /** Une action du serveur ; son refus (403, validation) s'affiche en toast. */
   async function call(url: string, method: "POST" | "PUT" | "DELETE", titre: string): Promise<boolean> {
@@ -148,6 +164,9 @@
 <div class="p-1.5">
   <MenuAction icon="material-symbols:sync-rounded" title={$t("library_head.rescan")} description={$t("library_head.rescan_desc")} tourne={scanEnCours} onclick={rescan} />
   <MenuAction icon="material-symbols:folder-open-outline-rounded" title={$t("library_head.folders")} description={descDossiers} fin="fleche" onclick={() => go(`/library/${id}/manage`)} />
+  {#if listesTrouvees}
+    <MenuAction icon="lucide:list-music" title={$t("found_playlists.menu")} description={$t("found_playlists.menu_sub")} fin={listesTrouvees} onclick={openFound} />
+  {/if}
   <MenuAction icon="material-symbols:image-search-rounded" title={$t("library_head.covers")} description={descPochettes}
               fin={sansPochette ?? undefined} alerte={!!sansPochette} tourne={pochettesEnCours}
               progression={pct(tasks?.["album-cover-progress"])} onclick={refreshCovers} />

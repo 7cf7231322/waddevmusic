@@ -10,6 +10,7 @@ import { t, lang } from "$lib/i18n/i18n";
 import { formatNumber } from "$lib/utils/format";
 import { listenDuration } from "$lib/utils/date";
 import { genreBars, eraBars, yearSpan } from "$lib/utils/trackBreakdown";
+import { versions } from "$lib/stores/library/versions.store";
 import { trackTier, type PalierPiste } from "$lib/utils/audioFormat";
 import { resetTagCache, sortTracks, type SortDir } from "$lib/config/trackColumns";
 import { findMix } from "$lib/config/mixes";
@@ -31,17 +32,20 @@ import CollectionBrowser from "$lib/components/library/common/CollectionBrowser.
 import BarsCard from "$lib/components/library/common/BarsCard.svelte";
 import type { AlbumListRow as Album, ArtistListRow as Artist, TrackListRow } from "$lib/types/response/library";
 import type { Playlist } from "$lib/types/response/playlist";
-import type { Facet } from "$lib/utils/facets";
+import type { Axis } from "$lib/utils/listFilters";
+import { filterAlbums, filterTracks, readPageFilters, writePageFilters } from "$lib/utils/pageFilters";
 
 let { data } = $props();
 
 const libraryId = $derived(data.library.id);
 const mix = $derived(findMix(data.cle, data.mixGenres, data.allAlbums, data.hires, (page.data.playlists ?? []) as Playlist[], $t));
 // Les filtres proposés : pas l'axe du mix (son genre, sa décennie, le Hi-Res).
-const axesMix = $derived.by((): Facet[] => {
+const axesMix = $derived.by((): Axis[] => {
   const kind = mix && "kind" in mix.source ? mix.source.kind : null;
-  return kind === "genre" ? ["annee", "qualite"] : kind === "decennie" ? ["genre", "qualite"] : kind === "hires" ? ["genre", "annee"] : ["genre", "annee", "qualite"];
+  return kind === "genre" ? ["genre"] : kind === "decennie" ? ["period"] : kind === "hires" ? ["quality"] : [];
 });
+const filtres = $derived(readPageFilters(page.url.searchParams, axesMix));
+const albumParId = $derived(new Map(data.allAlbums.map((a) => [a.id, a])));
 
 // ─── Le tirage du jour (rejoué après « Nouveau tirage ») ───
 let liste = $state<TrackListRow[] | null>(null);
@@ -54,7 +58,8 @@ $effect(() => {
   untrack(() => draw(id, m.cle, m.source)).then((l) => { if (!perime) liste = l; });
   return () => { perime = true; };
 });
-const tracks = $derived(liste ?? []);
+const tirage = $derived($versions.onMain(liste ?? []));
+const tracks = $derived(filterTracks(tirage, filtres, albumParId));
 
 let defilement = $state<HTMLDivElement | null>(null);
 // Un autre mix : la sélection, le cache des tags et le défilement repartent de zéro.
@@ -78,7 +83,8 @@ function parPresence<T extends { id: string }>(cles: (string | null)[], tous: T[
     .map(([id, k]) => ({ item: parId.get(id)!, n: k }))
     .filter((x) => !!x.item);
 }
-const albums = $derived(parPresence<Album>(tracks.map((x) => x.album_id), data.allAlbums).map((x) => x.item));
+const albumsTirage = $derived(parPresence<Album>(tirage.map((x) => x.album_id), data.allAlbums).map((x) => x.item));
+const albums = $derived(filterAlbums(albumsTirage, filtres));
 const artistes = $derived(parPresence<Artist>(tracks.map((x) => x.artist_id), data.allArtists).map((x) => x.item));
 
 const vue = $derived.by(() => {
@@ -108,12 +114,13 @@ const jour = $derived(new Date().toLocaleDateString($lang, { day: "numeric", mon
 const genres = $derived(genreBars(tracks, libraryId));
 const epoques = $derived(eraBars(tracks, libraryId, $t, $t("mix_view.undated")));
 const PALIERS: { cle: PalierPiste; label: string; couleur: string }[] = [
+  { cle: "dsd", label: "track_view.q_dsd", couleur: "oklch(0.7 0.17 300)" },
   { cle: "hires", label: "track_view.q_hires", couleur: "var(--rg-g)" },
   { cle: "lossless", label: "track_view.q_lossless", couleur: "oklch(0.68 0.13 235)" },
   { cle: "lossy", label: "track_view.q_lossy", couleur: "var(--rg-mu2)" },
 ];
 const qualite = $derived.by(() => {
-  const n: Record<PalierPiste, number> = { hires: 0, lossless: 0, lossy: 0 };
+  const n: Record<PalierPiste, number> = { dsd: 0, hires: 0, lossless: 0, lossy: 0 };
   for (const x of tracks) n[trackTier(x.audio_format, x.bits_per_sample, x.sample_rate)]++;
   return PALIERS.map((p) => ({ ...p, n: n[p.cle] })).filter((p) => p.n > 0);
 });
@@ -155,7 +162,7 @@ const h = $derived(mix?.h ?? 150);
     {@render mosaique("w-8.5 h-8.5 rounded-[7px]!", "text-[11px]")}
     <b class="truncate text-[15px] text-(--rg-tx)">{mix.nom}</b>
   {/snippet}
-  {#snippet barre()}<SelectionToggle /><ViewModeSwitch class="bg-(--rg-carte)/80" />{/snippet}
+  {#snippet barre()}<ViewModeSwitch class="bg-(--rg-carte)/80" /><SelectionToggle />{/snippet}
 
     <!-- ─── En-tête ─── -->
     <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-7" style="--h: {h}">
@@ -251,7 +258,8 @@ const h = $derived(mix?.h ?? 150);
     {#if liste === null}
       <PageState chargement message={$t("mix_view.play")} />
     {:else}
-      <CollectionBrowser {libraryId} {vue} onvue={setVue} cle={mix.cle} filtres={axesMix}
+      <CollectionBrowser {libraryId} {vue} onvue={setVue} cle={mix.cle}
+                         filtres={{ value: filtres, onchange: (f) => writePageFilters(f), axis: axesMix, albums: albumsTirage, tracks: tirage, albumById: albumParId }}
                          vues={[
                            { value: "morceaux", label: $t("library.tracks"), icon: "material-symbols:music-note-rounded", count: tracks.length },
                            { value: "albums", label: $t("library.albums"), icon: "material-symbols:album-outline-rounded", count: albums.length },

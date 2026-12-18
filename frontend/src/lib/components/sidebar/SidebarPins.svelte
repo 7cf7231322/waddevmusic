@@ -6,13 +6,14 @@
     import { page } from "$app/state";
 
     import { t } from "$lib/i18n/i18n";
-    import { sendJson } from "$lib/api/json";
     import { sendOrToast } from "$lib/api/notify";
     import CoverImg from "$lib/components/ui/image/CoverImg.svelte";
     import { player } from "$lib/stores/player/player.store";
+    import { versions } from "$lib/stores/library/versions.store";
     import { shellSettings } from "$lib/stores/ui/shellSettings.store";
     import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
-    import type { LibraryPin, PaginatedTracks, TrackListRow } from "$lib/types/response/library";
+    import type { LibraryPin } from "$lib/types/response/library";
+    import { groupTracks } from "$lib/utils/selectionGroups";
     import { hue } from "$lib/utils/text";
     import SidebarButton from "./SidebarButton.svelte";
     import SidebarMenu, { type MenuItem } from "./SidebarMenu.svelte";
@@ -54,12 +55,7 @@
     }
 
     async function play(pin: LibraryPin) {
-        let tracks: TrackListRow[] = [];
-        if (pin.kind === "album") {
-            tracks = (await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/albums/${pin.id}/tracks`)).result?.data ?? [];
-        } else {
-            tracks = (await sendJson<PaginatedTracks>(`/api/libraries/${libraryId}/artist-tracks/${pin.id}?limit=500`)).result?.data?.tracks ?? [];
-        }
+        const tracks = await groupTracks(pin.kind === "album" ? "album" : "artist", libraryId, pin.id);
         if (tracks.length) player.playList(tracks, 0, libraryId);
     }
 
@@ -156,7 +152,7 @@
         sousTitre={[$t("sidebar.album"), pin.subtitle].filter(Boolean).join(" · ")}
         {replie}
         actif={pathname === pinLink(pin)}
-        enLecture={albumEnLecture === pin.id}
+        enLecture={!!albumEnLecture && $versions.mainOf(albumEnLecture) === $versions.mainOf(pin.id)}
         onclick={() => goTo(pin)}
         onmenu={(x, y) => (menu = { pin, x, y })}
     >

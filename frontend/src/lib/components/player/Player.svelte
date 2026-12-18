@@ -15,6 +15,7 @@
     import LoadingRing from "$lib/components/ui/loader/LoadingRing.svelte";
     import StatusBar from "$lib/components/ui/statusbar/StatusBar.svelte";
     import ShortcutsHelp from "$lib/components/player/ShortcutsHelp.svelte";
+    import PlayingVersion from "./PlayingVersion.svelte";
     import PlayerProgressBar from "./PlayerProgressBar.svelte";
     import PlayerSoundBar from "./PlayerSoundBar.svelte";
     import RadioPlayerBar from "./RadioPlayerBar.svelte";
@@ -24,6 +25,7 @@
     import NetworkMenu from "./NetworkMenu.svelte";
     import ServerPlayerPanel from "./ServerPlayerPanel.svelte";
     import { lossyBitrate, player, playerTime } from "$lib/stores/player/player.store";
+    import { liked } from "$lib/stores/playlist/like.store";
     import { couleurMorceau } from "$lib/stores/player/trackColor.store";
     import { chapters, chapterAt } from "$lib/stores/podcast/chapters.store";
     import { outputStore } from "$lib/stores/audio/output.store";
@@ -56,6 +58,7 @@
 
     const media = $derived($player.media);
     const track = $derived(media ? null : ($player.queue[$player.index] ?? null));
+    const aime = $derived(!!track && $liked.paths.has(track.path));
     const episode = $derived(media?.kind === "episode");
     const hasTrack = $derived(!!track || (!!media && media.kind !== "radio"));
     const isPlaying = $derived($player.playing);
@@ -178,7 +181,7 @@
         if (event.ctrlKey || event.metaKey || event.altKey) return;
 
         const actions: Record<string, () => void> = {
-            l: () => track && player.toggleLike(track),
+            l: () => track && liked.toggle(track.path),
             s: () => player.toggleShuffle(),
             r: () => player.cycleRepeat(),
             q: toggleQueuePanel,
@@ -319,9 +322,9 @@
                     <div class="w-full grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
                       <div class="flex items-center justify-end gap-1.5 min-w-0">
                         {#if track && !masques.has("player_like")}
-                            <button type="button" class="favori {ib} {track.favorite ? 'text-(--lc-acc)! hover:text-(--lc-acc)!' : ''} max-sm:hidden" title={$t("player.like")} aria-label={$t("player.like")}
-                                    aria-pressed={track.favorite} onclick={() => player.toggleLike(track)}>
-                                <Icon icon={track.favorite ? "material-symbols-light:favorite-rounded" : "material-symbols-light:favorite-outline-rounded"} width="22" />
+                            <button type="button" class="favori {ib} {aime ? 'text-(--lc-acc)! hover:text-(--lc-acc)!' : ''} max-sm:hidden" title={$t("player.like")} aria-label={$t("player.like")}
+                                    aria-pressed={aime} onclick={() => liked.toggle(track.path)}>
+                                <Icon icon={aime ? "material-symbols-light:favorite-rounded" : "material-symbols-light:favorite-outline-rounded"} width="22" />
                             </button>
                         {/if}
                         <button type="button" class="{ib} {$player.shuffle ? actif : ''} max-sm:hidden" title={$t("player.shuffle")} aria-label={$t("player.shuffle")} aria-pressed={$player.shuffle}
@@ -442,6 +445,8 @@
                     {:else if transcode}<span class="font-mono text-amber-600 dark:text-amber-400">→ FLAC</span>{/if}
                     {#if debitTaille}<span class="font-mono max-[1080px]:hidden">{debitTaille}</span>{/if}
                 </div>
+                <!-- Le titre existe en plusieurs qualités : celle qui joue, et le choix. -->
+                {#if $outputStore.target === "browser"}<PlayingVersion path={track.path} />{/if}
 
                 <span class="w-px h-3.5 shrink-0 bg-(--lc-trait) max-md:hidden"></span>
 

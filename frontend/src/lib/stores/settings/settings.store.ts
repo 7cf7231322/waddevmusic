@@ -94,6 +94,10 @@ const DEFAULTS = {
     /** 'original' | 'auto' | 'aac_256' | 'aac_160' | 'aac_96' — qualité du flux du
      *  lecteur web ; « auto » passe en AAC 160 sur réseau mobile ou en économie de données. */
     stream_quality: "original",
+    /** 'true' | 'false' — un album présent en plusieurs qualités n'a qu'une fiche, un titre qu'une ligne. */
+    merge_versions: "true",
+    /** 'best' | 'cd' | 'light' — la qualité lue quand un album en a plusieurs. */
+    preferred_quality: "best",
     /** 'true' | 'false' — lecteur réduit à une vignette en bas à gauche. */
     player_collapsed: "false",
 

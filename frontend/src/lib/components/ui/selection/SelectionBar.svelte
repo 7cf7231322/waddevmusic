@@ -17,6 +17,7 @@
   import type { Playlist } from "$lib/types/response/playlist";
 
   const selection = $derived($selectionStore);
+  const canSelectAll = selectionStore.canSelectAll;
   const isAdmin = $derived(page.data.me?.user.role === "admin");
   // Hors d'une bibliothèque (playlist, recherche), `params.id` n'est pas une bibliothèque
   const libraryId = $derived(page.route.id?.startsWith("/(app)/library/") && page.params.id ? Number(page.params.id) : null);
@@ -103,7 +104,7 @@
   const action = "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/8";
 </script>
 
-{#if selection.active && selection.count > 0}
+{#if selection.active}
   <div class="fixed bottom-38 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1rem)]" transition:fly={{ y: 20, duration: 200 }}>
     <div class="flex items-center gap-2 px-4 py-2.5 rounded-2xl overflow-x-auto scrollbar-none
                 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-xl border border-neutral-200 dark:border-white/10
@@ -112,6 +113,7 @@
         {count(selection.count, "actions.selected_one", "actions.selected_n")}
       </span>
 
+      {#if selection.count > 0}
       <div class="shrink-0 w-px h-5 bg-neutral-200 dark:bg-white/10"></div>
 
       <button type="button" class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors
@@ -160,12 +162,22 @@
         {/if}
       </div>
 
+      {/if}
+
       <div class="shrink-0 w-px h-5 bg-neutral-200 dark:bg-white/10"></div>
 
-      <button type="button" class="shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5"
-              onclick={() => selectionStore.deselectAll()}>
-        {$t("actions.deselect_all")}
-      </button>
+      {#if $canSelectAll}
+        <button type="button" class="shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5"
+                onclick={() => selectionStore.selectEverything()}>
+          {$t("actions.select_all")}
+        </button>
+      {/if}
+      {#if selection.count > 0}
+        <button type="button" class="shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition-colors text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5"
+                onclick={() => selectionStore.deselectAll()}>
+          {$t("actions.deselect_all")}
+        </button>
+      {/if}
       <button type="button" class="shrink-0 flex items-center justify-center w-7 h-7 rounded-lg cursor-pointer transition-colors text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/8"
               onclick={() => selectionStore.stop()} aria-label={$t("actions.exit_selection")}>
         <Icon icon="lucide:x" width={14} />

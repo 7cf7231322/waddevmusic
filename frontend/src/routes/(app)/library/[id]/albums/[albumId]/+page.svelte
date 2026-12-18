@@ -7,15 +7,19 @@ import Icon from "@iconify/svelte";
 import { goto } from "$app/navigation";
 import { t, lang } from "$lib/i18n/i18n";
 import { sendJson } from "$lib/api/json";
+import { sendOrToast } from "$lib/api/notify";
 import { listenDuration } from "$lib/utils/date";
 import { formatSize, formatNumber } from "$lib/utils/format";
 import { bestQuality } from "$lib/utils/audioFormat";
+import { groupTracks } from "$lib/utils/selectionGroups";
+import { soundName } from "$lib/utils/versions";
 import { readLocal, writeLocal } from "$lib/utils/storage";
 import { sortKey, comparerNaturel, discOrder } from "$lib/utils/sortKey";
 import { handleTracksPlay } from "$lib/actions/library/PlayAction";
 import { liked } from "$lib/stores/playlist/like.store";
 import { pinsStore } from "$lib/stores/library/pins.store";
 import { ordreAlbums } from "$lib/stores/library/albumOrder.store";
+import { versions } from "$lib/stores/library/versions.store";
 import { selectionStore } from "$lib/stores/library/selection.store";
 import { viewMode } from "$lib/stores/library/viewMode.store";
 import { rowDensity } from "$lib/stores/library/rowDensity.store";
@@ -37,6 +41,10 @@ import ViewModeSwitch from "$lib/components/ui/input/ViewModeSwitch.svelte";
 import SelectionToggle from "$lib/components/ui/selection/SelectionToggle.svelte";
 import CarouselSection from "$lib/components/ui/carousel/CarouselSection.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
+import AlbumSplitHint from "$lib/components/library/album/split/AlbumSplitHint.svelte";
+import AlbumSplitPopin from "$lib/components/library/album/split/AlbumSplitPopin.svelte";
+import { albumsVersion } from "$lib/actions/library/AlbumSplitAction";
+import VersionBadge from "$lib/components/library/quality/VersionBadge.svelte";
 import AlbumTrackRow from "$lib/components/library/album/AlbumTrackRow.svelte";
 import TrackColumns from "$lib/components/library/common/TrackColumns.svelte";
 import AlbumListItem from "$lib/components/library/album/AlbumListItem.svelte";
@@ -45,13 +53,22 @@ import ArtistListItem from "$lib/components/library/artist/ArtistListItem.svelte
 import ArtistListRow from "$lib/components/library/artist/ArtistListRow.svelte";
 import LibraryTrackTable from "$lib/components/library/track/LibraryTrackTable.svelte";
 import TrackColumnsButton from "$lib/components/library/track/TrackColumnsButton.svelte";
-import type { AlbumListRow as AlbumRow, ArtistListRow as ArtistRow, TrackListRow } from "$lib/types/response/library";
+import type { AlbumListRow as AlbumRow, AlbumSplitInfo, ArtistListRow as ArtistRow, TrackListRow } from "$lib/types/response/library";
 
 let { data } = $props();
 
 const libraryId = $derived(data.library.id);
 const album = $derived(data.album);
-const tracks = $derived(data.tracks);
+// Un titre présent en plusieurs qualités n'a qu'une ligne : celle à lire.
+const tracks = $derived($versions.shown(data.files));
+const groupe = $derived(album ? $versions.album(album.id) : null);
+const plusieurs = $derived((groupe?.offers.length ?? 0) > 1);
+/** « 6 titres n'existent qu'en Qualité CD… », quand c'est la même pour tous. */
+const seuls = $derived.by(() => {
+  const noms = tracks.map((x) => $versions.mark(x)).filter((m) => m && !m.several).map((m) => soundName(m!.sound, $t));
+  if (!noms.length || noms.some((n) => n !== noms[0])) return null;
+  return $t(noms.length === 1 ? "versions.only_note_one" : "versions.only_note_n", { n: noms.length, name: noms[0] });
+});
 let defilement = $state<HTMLDivElement | null>(null);
 
 // Les épingles de la bibliothèque : le menu de l'album dit « Épingler » ou « Retirer ».
@@ -72,11 +89,24 @@ $effect(() => {
   defilement?.scrollTo({ top: 0 });
 });
 
-async function menuTracks() {
-  if (!album) return [];
-  const { result } = await sendJson<TrackListRow[]>(`/api/libraries/${libraryId}/albums/${album.id}/tracks`);
-  return result?.data ?? [];
+// ─── « Cet album semble en contenir deux » : demandé au serveur à chaque relecture des titres ───
+let decoupage = $state.raw<AlbumSplitInfo | null>(null);
+let separer = $state(false);
+$effect(() => {
+  const id = album?.id;
+  const liste = tracks;
+  decoupage = null;
+  if (!id || liste.length < 2) return;
+  sendJson<AlbumSplitInfo>(`/api/libraries/${libraryId}/albums/${id}/split`).then(({ result }) => {
+    if (album?.id === id && tracks === liste) decoupage = result?.data ?? null;
+  });
+});
+function ignorerDecoupage() {
+  decoupage = null;
+  if (album) void sendOrToast(`/api/libraries/${libraryId}/albums/${album.id}/split/ignore`, "POST");
 }
+
+const menuTracks = async () => (album ? groupTracks("album", libraryId, album.id) : []);
 
 // ─── Chiffres de l'album ───
 const duree = $derived(tracks.reduce((s, x) => s + (x.duration ?? 0), 0) || album?.total_duration || 0);
@@ -201,17 +231,18 @@ const largeurs = $derived(readWidths($trackPrefs.track_column_widths));
 // ─── Autour de l'album : albums et artistes de la bibliothèque, chargés une fois par bibliothèque ───
 let tousAlbums = $state<AlbumRow[]>([]);
 let tousArtistes = $state<ArtistRow[]>([]);
-let autourDe = 0;
+let autourDe = "";
 $effect(() => {
   const id = libraryId;
-  if (id === autourDe) return;
-  autourDe = id;
+  const cle = `${id}:${$albumsVersion}`;
+  if (cle === autourDe) return;
+  autourDe = cle;
   Promise.all([
-    sendJson<AlbumRow[]>(`/api/libraries/${id}/albums`),
+    versions.albums(`/api/libraries/${id}/albums`),
     sendJson<ArtistRow[]>(`/api/libraries/${id}/artists`),
   ]).then(([als, ars]) => {
-    if (autourDe !== id) return;
-    tousAlbums = als.result?.data ?? [];
+    if (autourDe !== cle) return;
+    tousAlbums = als;
     tousArtistes = ars.result?.data ?? [];
   });
 });
@@ -299,8 +330,8 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
     <span class="shrink-0 text-[13px] text-(--rg-mu) max-sm:hidden">{album?.artist ?? ""}</span>
   {/snippet}
   {#snippet barre()}
-    <SelectionToggle />
     <ViewModeSwitch class="bg-(--rg-carte)/80" />
+    <SelectionToggle />
     <div class="flex gap-0.5">
       {#each [{ id: precedent, i: "material-symbols:chevron-left-rounded", l: "album_view.prev" }, { id: suivant, i: "material-symbols:chevron-right-rounded", l: "album_view.next" }] as o (o.l)}
         <button type="button" disabled={!o.id} title={$t(o.l)} aria-label={$t(o.l)}
@@ -311,6 +342,10 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
       {/each}
     </div>
   {/snippet}
+
+  {#if decoupage?.hint}
+    <AlbumSplitHint {tracks} groups={decoupage.groups} onopen={() => (separer = true)} onignore={ignorerDecoupage} />
+  {/if}
 
   <!-- ─── En-tête ─── -->
   <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-7">
@@ -331,7 +366,7 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
     <div class="flex-[1_1_320px] min-w-0 flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2.5 text-xs font-bold tracking-widest uppercase text-(--rg-tx2)">
         {$t(`album_view.type_${albumType}`)}
-        {#if qualite}<QualityBadge palier={qualite.palier} texte={qualite.texte} class="px-2 py-0.75" />{/if}
+        {#if qualite && !plusieurs}<QualityBadge palier={qualite.palier} texte={qualite.texte} class="px-2 py-0.75" />{/if}
       </div>
 
       <h1 class="max-w-[1100px] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance line-clamp-3 text-(--rg-tx)
@@ -363,6 +398,8 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
         {#if poids}<span class="text-(--rg-mu2)">·</span><span>{formatSize(poids)}</span>{/if}
       </div>
 
+      {#if groupe && plusieurs}<VersionBadge album={groupe} titre={album.title} />{/if}
+
       <div class="flex flex-wrap items-center gap-2.5 mt-2">
         <PlayButton label={$t("album_view.play")} onclick={() => handleTracksPlay(pistesAlbum, false, libraryId)} />
         <RoundButton icon="material-symbols:shuffle-rounded" title={$t("album_view.shuffle")} onclick={() => handleTracksPlay(pistesAlbum, true, libraryId)} />
@@ -378,6 +415,8 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
       </div>
     </div>
   </div>
+
+  {#if seuls}<p class="pb-4 text-[13.5px] text-(--rg-mu)">{seuls}</p>{/if}
 
   <!-- ─── Titres ─── -->
   <div class="flex flex-wrap items-center gap-2.5 pt-1 pb-3.5">
@@ -409,12 +448,12 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
       {/if}
       <TrackColumns items={d.pistes} key={(x) => x.id}>
         {#snippet row(track, i)}
-          <AlbumTrackRow {libraryId} {track} tracks={pistesTriees} jaquette={jaquettes} artisteAlbum={album.artist} position={tri === null ? i + 1 : null} />
+          <AlbumTrackRow {libraryId} {track} tracks={pistesTriees} jaquette={jaquettes} artisteAlbum={album.artist} qualites position={tri === null ? i + 1 : null} />
         {/snippet}
       </TrackColumns>
     {/each}
   {:else}
-    <LibraryTrackTable {libraryId} tracks={pistesTriees} columns={colonnes} {largeurs} barreHorizontale sortKey={tri} sortDir={sens} colle={60} positions={tri === null}
+    <LibraryTrackTable {libraryId} tracks={pistesTriees} columns={colonnes} {largeurs} barreHorizontale sortKey={tri} sortDir={sens} colle={60} positions={tri === null} qualites
                        onsort={(cle, dir) => { tri = cle; sens = dir; }} />
   {/if}
 
@@ -448,6 +487,10 @@ const albumType = $derived(album && ["single", "ep", "compilation"].includes(alb
                      {grille} items={artistesSimilaires} cle={(a) => a.id} carte={carteArtiste} ligne={ligneArtiste} />
   {/if}
 </DetailPage>
+
+{#if separer}
+  <AlbumSplitPopin {libraryId} albumId={album.id} title={album.title} onclose={() => (separer = false)} />
+{/if}
 
 {#if albumMenu}
   <CollectionContextMenu

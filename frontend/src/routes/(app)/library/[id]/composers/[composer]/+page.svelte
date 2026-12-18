@@ -22,13 +22,17 @@ import ViewModeSwitch from "$lib/components/ui/input/ViewModeSwitch.svelte";
 import SelectionToggle from "$lib/components/ui/selection/SelectionToggle.svelte";
 import CollectionContextMenu from "$lib/components/ui/contextmenu/CollectionContextMenu.svelte";
 import CollectionBrowser, { type TriAlbums } from "$lib/components/library/common/CollectionBrowser.svelte";
+import { filterAlbums, filterTracks, readPageFilters, writePageFilters } from "$lib/utils/pageFilters";
 import type { ArtistListRow as Artist } from "$lib/types/response/library";
 
 let { data } = $props();
 
 const libraryId = $derived(data.library.id);
 const nom = $derived(data.name);
-const tracks = $derived(data.tracks);
+// Filtres dans l'adresse ; ils resserrent tout, chiffres compris.
+const filtres = $derived(readPageFilters(page.url.searchParams, []));
+const albumParId = $derived(new Map(data.albums.map((a) => [a.id, a])));
+const tracks = $derived(filterTracks(data.tracks, filtres, albumParId));
 const isAdmin = $derived(data.me?.user.role === "admin");
 const composerHref = (n: string) => `/library/${libraryId}/composers/${encodeURIComponent(n)}`;
 
@@ -36,7 +40,7 @@ let defilement = $state<HTMLDivElement | null>(null);
 
 // Autre compositeur : le cache des tags et le défilement repartent de zéro.
 $effect(() => {
-  void tracks;
+  void data.tracks;
   resetTagCache();
   defilement?.scrollTo({ top: 0 });
 });
@@ -65,9 +69,12 @@ const TRIS_ALBUMS: TriAlbums[] = ["year", "title", "artist"];
 const triLu = readLocal("compositeur:triAlbums", "year");
 let triAlbums = $state<TriAlbums>(TRIS_ALBUMS.find((k) => k === triLu) ?? "year");
 $effect(() => writeLocal("compositeur:triAlbums", triAlbums));
+const albumsCompositeur = $derived.by(() => {
+  const ids = new Set(data.tracks.map((x) => x.album_id).filter(Boolean));
+  return data.albums.filter((a) => ids.has(a.id));
+});
 const albums = $derived.by(() => {
-  const ids = new Set(tracks.map((x) => x.album_id).filter(Boolean));
-  return data.albums.filter((a) => ids.has(a.id)).sort((x, y) =>
+  return [...filterAlbums(albumsCompositeur, filtres)].sort((x, y) =>
     triAlbums === "title" ? byTitle(x.title, y.title)
     : triAlbums === "artist" ? byTitle(x.artist ?? "", y.artist ?? "") || compareYears(x.year, y.year, false)
     : compareYears(x.year, y.year, false) || byTitle(x.title, y.title));
@@ -111,7 +118,7 @@ let menu = $state<{ x: number; y: number } | null>(null);
   </div>
 {/snippet}
 
-{#if data.failed || tracks.length === 0}
+{#if data.failed || data.tracks.length === 0}
   <PageState icon="material-symbols:music-note-rounded" message={$t("composers_view.error")}
              lien={{ href: `/library/${libraryId}/artists?mode=composers`, label: $t("composers_view.back") }} />
 
@@ -122,7 +129,7 @@ let menu = $state<{ x: number; y: number } | null>(null);
     {@render portrait("w-8.5 h-8.5", "text-[12px]")}
     <b class="truncate text-[15px] text-(--rg-tx)">{nom}</b>
   {/snippet}
-  {#snippet barre()}<SelectionToggle /><ViewModeSwitch class="bg-(--rg-carte)/80" />{/snippet}
+  {#snippet barre()}<ViewModeSwitch class="bg-(--rg-carte)/80" /><SelectionToggle />{/snippet}
 
     <!-- ─── En-tête ─── -->
     <div class="relative flex flex-wrap items-end gap-8 pt-3 pb-7">
@@ -177,7 +184,8 @@ let menu = $state<{ x: number; y: number } | null>(null);
     </div>
 
     <!-- ─── Albums, morceaux ou interprètes ─── -->
-    <CollectionBrowser {libraryId} {vue} onvue={setView} cle={nom} filtres={["genre", "annee", "qualite"]} bascule="onglets" vueArtistes="interpretes"
+    <CollectionBrowser {libraryId} {vue} onvue={setView} cle={nom} bascule="onglets"
+                       filtres={{ value: filtres, onchange: (f) => writePageFilters(f), axis: [], albums: albumsCompositeur, tracks: data.tracks, albumById: albumParId }} vueArtistes="interpretes"
                        vues={[
                          { value: "albums", label: $t("library.albums"), icon: "material-symbols:album-outline-rounded", count: albums.length },
                          { value: "morceaux", label: $t("library.tracks"), icon: "material-symbols:music-note-rounded", count: tracks.length },

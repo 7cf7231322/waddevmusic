@@ -27,8 +27,24 @@
 .dark .rg-teinte { background: oklch(0.3 0.08 var(--h)); }
 .rg-teinte-vive { background: oklch(0.8 0.09 var(--h)); }
 .dark .rg-teinte-vive { background: oklch(0.42 0.1 var(--h)); }
+/* Séparer l'album : en-tête d'un album, teinté par sa pochette. */
+.split-tint { background: oklch(0.94 calc(0.006 + 0.03 * var(--s, 0)) var(--h, 150)); }
+.dark .split-tint { background: oklch(0.29 calc(0.012 + 0.06 * var(--s, 0)) var(--h, 150)); }
 .rg-icone-teinte { background: oklch(0.93 0.04 var(--h)); color: oklch(0.55 0.16 var(--h)); }
 .dark .rg-icone-teinte { background: oklch(0.3 0.08 var(--h)); color: oklch(0.8 0.14 var(--h)); }
+
+/* ─── Niveaux de qualité : or Hi-Res, violet DSD, vert sans perte, neutre avec perte ───
+   `teinte-*` pose les couleurs (--q texte, --q-bd trait, --q-bg fond) ; `teinte` les applique. */
+.teinte-dsd { --q: #7e22ce; --q-bd: #d8b4fe; --q-bg: #faf5ff; }
+.teinte-hires { --q: #b45309; --q-bd: #fcd34d; --q-bg: #fffbeb; }
+.teinte-lossless { --q: #047857; --q-bd: var(--rg-gbd); --q-bg: var(--rg-gbg); }
+.teinte-lossy { --q: var(--rg-mu); --q-bd: var(--rg-bd); --q-bg: var(--rg-carte); }
+.dark .teinte-dsd { --q: #d8b4fe; --q-bd: #4b2f6b; --q-bg: #1f1430; }
+.dark .teinte-hires { --q: #e8c46a; --q-bd: #4a3d1c; --q-bg: #231d0e; }
+.dark .teinte-lossless { --q: #6ee7a0; --q-bg: #0f2016; }
+@layer components {
+  .teinte { color: var(--q); border-color: var(--q-bd); background-color: var(--q-bg); }
+}
 
 /* `.rg-field` (boîte de saisie qui s'allume au focus) est dans library.css. */
 

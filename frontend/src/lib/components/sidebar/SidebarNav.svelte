@@ -13,10 +13,11 @@
     import { page } from "$app/state";
 
     import { t } from "$lib/i18n/i18n";
-    import { ongletCourant, rememberTab, tabLink, type LibraryTabKey } from "$lib/config/libraryTabs";
-    import { ONGLETS_CHOISISSABLES, moveTab, readPlacement, readTabs, resolveTabs, toggleTab } from "$lib/config/libraryLayout";
+    import { ongletCourant, rememberTab, tabLink } from "$lib/config/libraryTabs";
+    import { ONGLETS_CHOISISSABLES, readPlacement, readTabs, resolveTabs } from "$lib/config/libraryLayout";
     import { settingsStore } from "$lib/stores/settings/settings.store";
     import { sidebarOpen } from "$lib/stores/ui/sidebar.store";
+    import { TabDrag, switchTab } from "$lib/utils/tabOrder.svelte";
 
     let { libraryId, replie = false, edition = $bindable(false) }: { libraryId: number | null; replie?: boolean; edition?: boolean } = $props();
 
@@ -54,72 +55,11 @@
     }
 
     // ─── Édition ───
-    // Pendant un glisser, l'ordre vit dans `brouillon` ; il n'est enregistré qu'au lâcher.
-    let brouillon = $state<LibraryTabKey[] | null>(null);
-    let glisse = $state<LibraryTabKey | null>(null);
-    const ordre = $derived(brouillon ?? retenus);
+    const drag = new TabDrag("data-tuile");
+    const ordre = $derived(drag.brouillon ?? retenus);
     const enEdition = $derived(resolveTabs(ordre));
     const masquees = $derived(ONGLETS_CHOISISSABLES.filter((o) => !ordre.includes(o.key)));
-
-    function enregistrer(cles: LibraryTabKey[]) {
-        settingsStore.set("library_tabs", JSON.stringify(cles));
-    }
-
-    function basculer(cle: LibraryTabKey) {
-        const suivant = toggleTab(retenus, cle);
-        if (suivant) enregistrer(suivant);
-    }
-
-    // Suivi sur la fenêtre : la tuile change de place dans la page pendant le glisser,
-    // ce qui lui ferait perdre une capture du pointeur.
-    function debut(e: PointerEvent, cle: LibraryTabKey) {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        glisse = cle;
-        brouillon = [...retenus];
-        window.addEventListener("pointermove", bouge);
-        window.addEventListener("pointerup", fin);
-        window.addEventListener("pointercancel", fin);
-    }
-
-    // La tuile survolée cède sa place : l'ordre se refait sous le doigt.
-    function bouge(e: PointerEvent) {
-        if (!glisse || !brouillon) return;
-        const sous = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tuile]")?.dataset.tuile as LibraryTabKey | undefined;
-        if (!sous || sous === glisse || !brouillon.includes(sous)) return;
-        brouillon = moveTab(brouillon, brouillon.indexOf(glisse), brouillon.indexOf(sous));
-    }
-
-    function fin() {
-        window.removeEventListener("pointermove", bouge);
-        window.removeEventListener("pointerup", fin);
-        window.removeEventListener("pointercancel", fin);
-        if (brouillon && brouillon.join() !== retenus.join()) enregistrer(brouillon);
-        glisse = null;
-        brouillon = null;
-    }
-
-    function clavier(e: KeyboardEvent, cle: LibraryTabKey) {
-        const i = retenus.indexOf(cle);
-        const pas = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
-        if (pas !== 0) {
-            e.preventDefault();
-            const suivant = moveTab(retenus, i, i + pas);
-            if (suivant !== retenus) enregistrer(suivant);
-            // La tuile garde le focus à sa nouvelle place.
-            requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-tuile="${cle}"]`)?.focus());
-        } else if (e.key === "Delete" || e.key === "Backspace") {
-            e.preventDefault();
-            basculer(cle);
-        }
-    }
-
-    // Barre démontée en plein glisser : plus d'écoute sur la fenêtre.
-    $effect(() => () => {
-        window.removeEventListener("pointermove", bouge);
-        window.removeEventListener("pointerup", fin);
-        window.removeEventListener("pointercancel", fin);
-    });
+    $effect(() => drag.stop);
 
     // Échap ferme l'édition d'où qu'on soit.
     $effect(() => {
@@ -149,10 +89,10 @@
                         class="tuile-edition w-full h-16.5 px-1 flex flex-col items-center justify-center gap-1 rounded-xl border text-xs font-semibold
                                touch-none select-none cursor-grab active:cursor-grabbing transition-[box-shadow,transform,opacity]
                                bg-(--sb-s1) border-(--sb-bd2) text-(--sb-tx)
-                               {glisse === onglet.key ? 'tuile-glissee scale-105 shadow-xl shadow-black/40 opacity-95 z-10' : ''}"
+                               {drag.glisse === onglet.key ? 'tuile-glissee scale-105 shadow-xl shadow-black/40 opacity-95 z-10' : ''}"
                         style="--tremble-retard: {(i % 3) * -90}ms"
-                        onpointerdown={(e) => debut(e, onglet.key)}
-                        onkeydown={(e) => clavier(e, onglet.key)}
+                        onpointerdown={(e) => drag.debut(e, onglet.key)}
+                        onkeydown={(e) => drag.clavier(e, onglet.key)}
                         aria-label={$t("sidebar.edit_tile_move", { name: $t(onglet.labelKey) })}
                     >
                         <Icon icon={onglet.icon} width="22" class="sb-icone" />
@@ -164,7 +104,7 @@
                             class="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full flex items-center justify-center cursor-pointer
                                    bg-(--sb-tx) text-(--sb-bg) shadow-md hover:scale-110 transition-transform"
                             onpointerdown={(e) => e.stopPropagation()}
-                            onclick={() => basculer(onglet.key)}
+                            onclick={() => switchTab(onglet.key)}
                             aria-label={$t("sidebar.edit_tile_hide", { name: $t(onglet.labelKey) })}
                             title={$t("sidebar.edit_tile_hide", { name: $t(onglet.labelKey) })}
                         >
@@ -185,7 +125,7 @@
                             type="button"
                             class="relative h-12 px-1 flex flex-col items-center justify-center gap-0.5 rounded-lg border cursor-pointer text-[11px] font-semibold
                                    bg-transparent border-(--sb-bd) text-(--sb-mu) hover:text-(--sb-tx) hover:border-(--sb-bd2) transition-colors"
-                            onclick={() => basculer(onglet.key)}
+                            onclick={() => switchTab(onglet.key)}
                             aria-label={$t("sidebar.edit_tile_show", { name: $t(onglet.labelKey) })}
                             title={$t("sidebar.edit_tile_show", { name: $t(onglet.labelKey) })}
                         >

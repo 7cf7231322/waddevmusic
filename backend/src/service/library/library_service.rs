@@ -8,6 +8,8 @@ use sqlx::SqlitePool;
 
 use crate::core::cue::sheets::CueSheets;
 use crate::entity::library::library_dirs::{LibraryDir, LibraryDirCreate};
+pub use crate::utils::files::reader::Listing;
+use crate::service::playlist::found_playlists;
 use crate::utils::files::reader::read_dir_deep_with_progress;
 use crate::utils::files::track_path;
 use crate::utils::task::{Task, TaskToken};
@@ -105,14 +107,6 @@ pub async fn save_dir_to_library(
     Ok(tracks)
 }
 
-/// Fichiers audio et feuilles CUE d'un dossier, et ses sous-dossiers illisibles (leurs fichiers manquent à `files`).
-#[derive(Default)]
-pub struct Listing {
-    pub files: Vec<PathBuf>,
-    pub sheets: Vec<PathBuf>,
-    pub unreadable: Vec<PathBuf>,
-}
-
 /// Liste les fichiers audio hors du runtime async ; `None` si l'import est arrêté.
 pub async fn list_files(
     library_id: i64,
@@ -125,19 +119,17 @@ pub async fn list_files(
                 library_id, directory: directory.clone(), found,
             });
         };
-        let mut files: Vec<PathBuf> = Vec::new();
-        let mut sheets: Vec<PathBuf> = Vec::new();
-        let mut unreadable: Vec<PathBuf> = Vec::new();
+        let mut listing = Listing::default();
         let mut last_one: Option<Instant> = None;
-        let complet = read_dir_deep_with_progress(&directory, &mut files, &mut sheets, &mut unreadable, &mut |found| {
+        let complet = read_dir_deep_with_progress(&directory, &mut listing, &mut |found| {
             if last_one.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(100)) {
                 last_one = Some(Instant::now());
                 emit(found);
             }
             !IMPORT.is_cancel_requested()
         });
-        emit(files.len());
-        complet.then_some(Listing { files, sheets, unreadable })
+        emit(listing.files.len());
+        complet.then_some(listing)
     })
     .await
     .ok()
@@ -372,6 +364,13 @@ pub async fn save_files_to_library(
 
 
     crate::service::library::scan_finish::finish_scan(pool_api, library_id).await;
+    if let Err(e) = found_playlists::record(pool_api, library_id, &directory, listing).await {
+        tracing::warn!("🎵 Playlists de {directory} non notées : {e}");
+    }
+    // Dossier seul : sinon l'analyse de toute la bibliothèque le fait à sa fin.
+    if progression.is_none() && !cancelled {
+        found_playlists::sort_new(pool_api, library_id).await;
+    }
 
     // Émettre l'événement de fin au frontend
     crate::app::events::emit("import-complete", ImportComplete {

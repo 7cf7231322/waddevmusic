@@ -3,6 +3,7 @@
     // paroles en onglets repliables. `fenetre` : il occupe toute sa fenêtre (incrustation,
     // ou page /mini de l'application installée) ; sinon, une carte au milieu de l'onglet.
     import Icon from "@iconify/svelte";
+    import { tick } from "svelte";
     import { fade } from "svelte/transition";
 
     import { lang, t } from "$lib/i18n/i18n";
@@ -15,12 +16,15 @@
     import MiniVolume from "./MiniVolume.svelte";
     import PlayerProgressBar from "./PlayerProgressBar.svelte";
     import { player, playerTime } from "$lib/stores/player/player.store";
+    import { liked } from "$lib/stores/playlist/like.store";
     import { couleurMorceau } from "$lib/stores/player/trackColor.store";
     import { enterMicroPlayer, exitMiniPlayer, microPlayerActive, reportCollapsedHeight, setMiniExpanded } from "$lib/stores/ui/miniPlayer.store";
+    import { queuePastOpen, toggleQueuePast } from "$lib/stores/ui/queuePast.store";
     import type { Lyrics } from "$lib/types/response/tags";
     import { autosaveLyrics, shownLyrics } from "$lib/api/lyrics";
     import { CHAINE, dsdLabel, isDsd, minutesSeconds, pipelineMode } from "$lib/utils/audioChain";
     import { activeLine, LYRICS_SOURCES, lyricsFileShown, parseLrc } from "$lib/utils/lrc";
+    import { FollowCurrent } from "$lib/utils/followCurrent.svelte";
     import { motion } from "$lib/utils/motion";
 
     let {
@@ -38,6 +42,7 @@
     const media = $derived($player.media);
     const radio = $derived(media?.kind === "radio" ? media : null);
     const track = $derived(media ? null : ($player.queue[$player.index] ?? null));
+    const aime = $derived(!!track && $liked.paths.has(track.path));
     const hasTrack = $derived(!!track || (!!media && !radio));
     const isPlaying = $derived($player.playing);
     const enAttente = $derived(isPlaying && $player.buffering);
@@ -73,6 +78,23 @@
     const suite = $derived(currentIndex > -1 ? $player.queue.slice(currentIndex + 1) : $player.queue);
     const aVenir = $derived(suite.length + (enCours ? 1 : 0));
     const absoluteIndex = (i: number) => (currentIndex > -1 ? currentIndex + 1 : 0) + i;
+
+    // Titres précédents (#111) : trois restent visibles au-dessus de celui en cours.
+    const precedents = $derived(enCours && !media ? $player.queue.slice(0, currentIndex) : []);
+    const deplie = $derived($queuePastOpen && precedents.length > 0);
+    const suivi = new FollowCurrent(() => 3 * 52 + 4);
+    let dejaDeplie: boolean | null = null;
+    $effect(() => {
+        void currentIndex;
+        const ouvert = deplie && onglet === "queue";
+        if (ouvert) suivi.place(dejaDeplie === true, dejaDeplie !== true);
+        else if (dejaDeplie) suivi.reset();
+        dejaDeplie = ouvert;
+    });
+    function lireRang(index: number) {
+        player.jump(index);
+        if (deplie) void tick().then(() => suivi.place(true, true));
+    }
 
     // Glisser-déposer par la poignée (elle capture le pointeur), comme dans la file complète.
     let depart = $state<number | null>(null);
@@ -239,9 +261,9 @@
                 </div>
                 {#if track}
                     <button type="button" class="favori self-start w-8 h-8 shrink-0 flex items-center justify-center rounded-full cursor-pointer transition-colors hover:bg-(--lc-survol)
-                                                {track.favorite ? 'text-(--lc-acc)' : 'text-(--lc-ic) hover:text-(--lc-tx)'}"
-                            title={$t("player.like")} aria-label={$t("player.like")} aria-pressed={track.favorite} onclick={() => player.toggleLike(track)}>
-                        <Icon icon={track.favorite ? "material-symbols:favorite-rounded" : "material-symbols-light:favorite-outline-rounded"} width="20" />
+                                                {aime ? 'text-(--lc-acc)' : 'text-(--lc-ic) hover:text-(--lc-tx)'}"
+                            title={$t("player.like")} aria-label={$t("player.like")} aria-pressed={aime} onclick={() => liked.toggle(track.path)}>
+                        <Icon icon={aime ? "material-symbols:favorite-rounded" : "material-symbols-light:favorite-outline-rounded"} width="20" />
                     </button>
                 {/if}
             </div>
@@ -309,9 +331,41 @@
         {#if onglet}
             <div class="relative flex-1 min-h-0 {fenetre ? '' : 'h-75'} flex flex-col border-t border-(--lc-trait) bg-(--lc-panneau)" in:fade={{ duration: motion(160), delay: motion(60) }}>
                 {#if onglet === "queue"}
-                    <div class="flex-1 min-h-0 overflow-y-auto scrollbar-app pb-2">
+                    {#if precedents.length > 0}
+                        <button type="button" aria-expanded={$queuePastOpen} onclick={toggleQueuePast}
+                                class="shrink-0 w-full h-9.5 px-4 flex items-center justify-between cursor-pointer border-b border-(--lc-trait) text-(--lc-mu) hover:bg-(--lc-survol) transition-colors">
+                            <span class="text-[10px] font-bold uppercase tracking-[0.12em]">{precedents.length === 1 ? $t("mini.past_one") : $t("mini.past_count").replace("{n}", precedents.length.toLocaleString($lang))}</span>
+                            <Icon icon="lucide:chevron-down" width="14" class="transition-transform duration-200 {$queuePastOpen ? 'rotate-180' : ''}" />
+                        </button>
+                    {/if}
+                    <div bind:this={suivi.box} onscroll={suivi.scrolled} class="relative flex-1 min-h-0 overflow-y-auto scrollbar-app pb-2">
+                        {#if deplie}
+                            <div class="pt-1">
+                                {#each precedents as item, i (i + ":" + item.id)}
+                                    <div class="group relative flex items-center gap-3 mx-1.5 py-1.5 pl-2 pr-2.5 rounded-[10px] opacity-60 hover:opacity-100 focus-within:opacity-100 transition-[background-color,opacity] hover:bg-(--lc-survol)">
+                                        <button type="button" class="absolute inset-0 rounded-[10px] cursor-pointer" aria-label={item.title} onclick={() => lireRang(i)}></button>
+                                        <span class="w-3.5 shrink-0"></span>
+                                        {@render vignette(item.thumbnail_path)}
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block truncate text-sm font-semibold text-(--lc-tx)">{item.title}</span>
+                                            <span class="block truncate text-xs text-(--lc-mu)">{item.artist ?? ""}</span>
+                                        </span>
+                                        <span class="relative shrink-0 flex items-center justify-end min-w-6.5 h-6.5">
+                                            {#if item.duration}
+                                                <span class="font-mono text-[11px] tabular-nums text-(--lc-mu) group-hover:invisible group-has-[:focus-visible]:invisible">{minutesSeconds(item.duration)}</span>
+                                            {/if}
+                                            <button type="button" class="absolute right-0 top-0 flex w-6.5 h-6.5 items-center justify-center rounded-md cursor-pointer text-(--lc-mu) hover:bg-(--lc-survol) hover:text-(--lc-tx)
+                                                                         opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                                                    title={$t("mini.remove")} aria-label={$t("mini.remove")} onclick={() => player.remove(i)}>
+                                                <Icon icon="material-symbols-light:close-rounded" width="16" />
+                                            </button>
+                                        </span>
+                                    </div>
+                                {/each}
+                            </div>
+                        {/if}
                         {#if enCours}
-                            <p class={entetePanneau}>{$t("mini.now_playing")}</p>
+                            <p bind:this={suivi.card} class={entetePanneau}>{$t("mini.now_playing")}</p>
                             <div class="flex items-center gap-3 mx-1.5 py-1.5 pl-2 pr-2.5 rounded-[10px] bg-(--lc-encours)">
                                 <span class="w-3.5 shrink-0"></span>
                                 {@render vignette(enCours.thumbnail_path)}
@@ -341,8 +395,8 @@
                                     tabindex="0"
                                     class="group flex items-center gap-3 mx-1.5 py-1.5 pl-2 pr-2.5 rounded-[10px] cursor-pointer transition-colors hover:bg-(--lc-survol)
                                            {depart === i ? 'opacity-50' : ''} {depart !== null && survol === i && depart !== i ? 'shadow-[inset_0_2px_0_var(--lc-acc)]' : ''}"
-                                    onclick={() => player.jump(absoluteIndex(i))}
-                                    onkeydown={(e) => { if (e.key === "Enter") player.jump(absoluteIndex(i)); }}
+                                    onclick={() => lireRang(absoluteIndex(i))}
+                                    onkeydown={(e) => { if (e.key === "Enter") lireRang(absoluteIndex(i)); }}
                                 >
                                     <span class="w-3.5 shrink-0 flex justify-center text-(--lc-mu2) opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing touch-none"
                                           title={$t("mini.move")} role="presentation" onpointerdown={(e) => grab(e, i)} onpointermove={drag} onpointerup={drop}
