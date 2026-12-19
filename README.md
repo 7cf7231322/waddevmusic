@@ -18,6 +18,16 @@
 
 ---
 
+> ## WaddevMusic Server
+> Fork personnalisé de [RustMusic Server](https://github.com/larevuegeek/rustmusic-server) (GPL-3.0, © larevuegeek), maintenu pour la bibliothèque WaddevMusic.
+>
+> **Différences avec l'original**
+> - **Pochettes toujours présentes.** `getCoverArt` ne répond plus 404 pour un morceau sans pochette. Chaîne de repli : image du morceau, pochette de l'album, image de l'artiste, recherche Deezer par artiste et titre (uniquement si l'album est vide ou « Unknown », résultat mis en cache sur disque), puis une image générée (initiale de l'artiste sur une couleur propre à chaque artiste).
+> - Les recherches Deezer ne partent plus avec un album vide ou « Unknown ».
+> - Au scan, une image intégrée vide ou illisible laisse essayer la pochette du dossier (`cover.jpg`, `folder.jpg`…).
+>
+> Le code d'origine reste disponible sur la branche `main` ; nos changements sont sur `waddevmusic`. Voir `CODEX-REPORT.md` pour le détail technique.
+
 RustMusic Server keeps your music where it lives (your disks, your NAS) and plays it everywhere: in the browser, in the RustMusic apps, on your amplifier, your Sonos or any DLNA device, and in Subsonic apps. Files your device can play are sent untouched, bit for bit. Everything else (DSD, SACD images, APE, WMA…) is converted on the fly to the best format that device accepts.
 
 It is the server edition of [RustMusic](https://rustmusic.dev), built on [karbon-audio](https://github.com/larevuegeek/karbon-audio), an audio engine written from scratch in pure Rust: no FFmpeg, no codec dependencies.

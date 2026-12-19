@@ -138,6 +138,9 @@ pub async fn fetch_album_cover(
     album_title: String,
     artist_name: Option<String>,
 ) -> Result<Option<String>, String> {
+    if album_title.trim().is_empty() || album_title.trim().eq_ignore_ascii_case("unknown") {
+        return Ok(None);
+    }
     let client = client_deezer(3)?;
     let query = match artist_name {
         Some(ref artist_name) => format!("{} {}", artist_name, album_title),
@@ -183,6 +186,9 @@ pub async fn fetch_all_album_covers(
     for (i, album) in albums.iter().enumerate() {
         if token.is_cancelled() {
             break;
+        }
+        if album.title.trim().is_empty() || album.title.trim().eq_ignore_ascii_case("unknown") {
+            continue;
         }
         crate::app::events::emit("album-cover-progress", serde_json::json!({ "current": i, "total": total, "name": album.title }));
 

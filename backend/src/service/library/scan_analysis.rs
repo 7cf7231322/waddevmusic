@@ -295,11 +295,10 @@ fn analysis_result(file: &Path, audio_file: AudioFile, covers_dir: &PathBuf, cov
     let file_modified = modified_secs(&metadata);
 
     // Pochette intégrée d'abord ; à défaut, celle du dossier, partagée par ses morceaux.
-    let thumbnail_url = match audio_file.tags.attached_images.first() {
-        Some(img) if img.image_data.is_empty() => None,
-        Some(img) => thumbnail_saver(covers_dir, &img.image_data, false).ok(),
-        None => file.parent().and_then(|folder| covers.thumbnail(folder, covers_dir)),
-    };
+    let thumbnail_url = audio_file.tags.attached_images.first()
+        .filter(|img| !img.image_data.is_empty())
+        .and_then(|img| thumbnail_saver(covers_dir, &img.image_data, false).ok())
+        .or_else(|| file.parent().and_then(|folder| covers.thumbnail(folder, covers_dir)));
 
     Ok(FileAnalysisResult { path, filename, extension, size, file_modified, audio_file, thumbnail_url, extra_tags: None })
 }

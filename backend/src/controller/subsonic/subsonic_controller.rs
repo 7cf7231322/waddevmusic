@@ -131,8 +131,12 @@ pub(crate) fn song(row: &TrackListRow) -> Value {
     if let Some(album) = &row.album_id {
         put("parent", json!(format!("al-{album}")));
         put("albumId", json!(format!("al-{album}")));
-        put("coverArt", json!(format!("al-{album}")));
-    } else if row.thumbnail_path.is_some() {
+        if row.album.as_deref().is_some_and(|a| !a.trim().is_empty() && !a.trim().eq_ignore_ascii_case("unknown")) {
+            put("coverArt", json!(format!("al-{album}")));
+        } else {
+            put("coverArt", json!(format!("tr-{}", row.id)));
+        }
+    } else {
         put("coverArt", json!(format!("tr-{}", row.id)));
     }
     if row.favorite {
@@ -506,21 +510,125 @@ async fn call(state: &AppState, caller: &Caller, method: &str, params: &Params) 
     }
 }
 
+/// Recherche une fois par artiste et titre ; un fichier vide mémorise aussi une absence.
+async fn cached_track_cover(artist: &str, title: &str) -> Option<String> {
+    use std::sync::OnceLock;
+    static SEARCH_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    let root = crate::service::library::album_cover::covers_root().join("tracks");
+    let key = format!("{:x}", md5::compute(format!("{}\n{}", artist.trim().to_lowercase(), title.trim().to_lowercase())));
+    let marker = root.join(format!("{key}.txt"));
+    if let Some(result) = read_track_marker(&marker).await { return result; }
+    let _guard = SEARCH_LOCK.get_or_init(|| tokio::sync::Mutex::new(())).lock().await;
+    if let Some(result) = read_track_marker(&marker).await { return result; }
+    let result = async {
+        let client = crate::service::library::artist_portrait::client_deezer(3).ok()?;
+        let query = format!("artist:\"{}\" track:\"{}\"", artist.replace('"', " "), title.replace('"', " "));
+        let url = format!("https://api.deezer.com/search/track?q={}&limit=1", urlencoding::encode(&query));
+        let response = client.get(url).send().await.ok()?;
+        if !response.status().is_success() { return None; }
+        let response: serde_json::Value = response.json().await.ok()?;
+        let image = match deezer_cover_result(&response) { Ok(image) => image, Err(()) => return None };
+        let Some(image) = image else {
+            write_track_marker(&root, &marker, "").await;
+            return None;
+        };
+        let bytes = crate::utils::library::image_fetch::download(&client, &image).await?;
+        let output = root.join(format!("{key}.jpg"));
+        let saved = tokio::task::spawn_blocking(move || {
+            let decoded = image::load_from_memory(&bytes).ok()?;
+            std::fs::create_dir_all(output.parent()?).ok()?;
+            decoded.save_with_format(&output, image::ImageFormat::Jpeg).ok()?;
+            Some(output.to_string_lossy().into_owned())
+        }).await.ok().flatten()?;
+        write_track_marker(&root, &marker, &saved).await;
+        Some(saved)
+    }.await;
+    result
+}
+
+fn deezer_cover_result(response: &Value) -> Result<Option<String>, ()> {
+    if response.get("error").is_some() { return Err(()); }
+    let data = response.get("data").and_then(Value::as_array).ok_or(())?;
+    if data.is_empty() { return Ok(None); }
+    data[0]["album"]["cover_xl"].as_str()
+        .or_else(|| data[0]["album"]["cover_big"].as_str())
+        .map(|s| Some(s.to_owned())).ok_or(())
+}
+
+async fn read_track_marker(marker: &std::path::Path) -> Option<Option<String>> {
+    let path = tokio::fs::read_to_string(marker).await.ok()?;
+    if path.is_empty() { return Some(None); }
+    if tokio::fs::metadata(&path).await.is_ok() { return Some(Some(path)); }
+    let _ = tokio::fs::remove_file(marker).await;
+    None
+}
+
+async fn write_track_marker(root: &std::path::Path, marker: &std::path::Path, value: &str) {
+    if tokio::fs::create_dir_all(root).await.is_err() { return; }
+    let temporary = root.join(format!("{}.tmp", uuid::Uuid::new_v4()));
+    if tokio::fs::write(&temporary, value).await.is_ok() {
+        if tokio::fs::rename(&temporary, marker).await.is_ok() { return; }
+    }
+    let _ = tokio::fs::remove_file(temporary).await;
+}
+
+/// Image lisible même pour un artiste sans portrait ni métadonnées.
+fn default_cover(artist: Option<&str>) -> Vec<u8> {
+    let _initial = artist.and_then(|a| a.chars().find(|c| c.is_alphanumeric()))
+        .map(|c| c.to_uppercase().collect::<String>()).unwrap_or_else(|| "♪".into());
+    // Teinte propre à l'artiste, assez sombre pour une pochette lisible.
+    let hash = md5::compute(artist.unwrap_or("").to_lowercase());
+    let hue = (u16::from(hash[0]) * 256 + u16::from(hash[1])) % 360;
+    let h = hue as f32 / 60.0;
+    let c = 0.76_f32 * 0.45;
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, b) = match h as u8 { 0 => (c, x, 0.0), 1 => (x, c, 0.0), 2 => (0.0, c, x), 3 => (0.0, x, c), 4 => (x, 0.0, c), _ => (c, 0.0, x) };
+    let color = image::Rgb([((r + 0.209) * 255.0) as u8, ((g + 0.209) * 255.0) as u8, ((b + 0.209) * 255.0) as u8]);
+    let image = image::RgbImage::from_pixel(600, 600, color);
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image).write_to(&mut bytes, image::ImageFormat::Png).expect("encodage PNG");
+    bytes.into_inner()
+}
+
 /// Pochette d'un album, d'un morceau ou d'un artiste.
 async fn cover(state: &AppState, caller: &Caller, params: &Params) -> Result<Response, SubsonicError> {
     let pool = state.db.pool();
     let id = params.require("id")?;
-    let path = if id.starts_with("al-") {
+    let (paths, artist, title) = if id.starts_with("al-") {
         let album = owned_album(pool, caller, id).await?;
         let detail = catalog::get_album(pool, album).await.map_err(|_| SubsonicError::not_found("Pochette"))?;
-        detail.cover_url.or(detail.thumbnail_path)
+        let portrait = catalog::get_artist(pool, detail.artist_id).await.ok().and_then(|a| a.thumbnail_path);
+        (vec![detail.cover_url, detail.thumbnail_path, portrait], Some(detail.artist), None)
     } else if id.starts_with("tr-") {
-        owned_track(pool, caller, id).await?.thumbnail_path
+        let track = owned_track(pool, caller, id).await?;
+        let album = if let Some(album_id) = track.album_id.clone() {
+            catalog::get_album(pool, album_id).await.ok()
+        } else { None };
+        let portrait = if let Some(artist_id) = track.artist_id.clone() {
+            catalog::get_artist(pool, artist_id).await.ok().and_then(|a| a.thumbnail_path)
+        } else { None };
+        let unknown_album = track.album.as_deref().is_none_or(|a| a.trim().is_empty() || a.trim().eq_ignore_ascii_case("unknown"));
+        let album_cover = (!unknown_album).then(|| album.as_ref().and_then(|a| a.cover_url.clone())).flatten();
+        let album_thumbnail = (!unknown_album).then(|| album.and_then(|a| a.thumbnail_path)).flatten();
+        (vec![track.thumbnail_path, album_cover, album_thumbnail, portrait],
+         track.artist, unknown_album.then_some(track.title))
     } else {
         let (_, artist) = owned_artist(pool, caller, id).await?;
-        catalog::get_artist(pool, artist).await.ok().and_then(|a| a.thumbnail_path)
+        let detail = catalog::get_artist(pool, artist).await.ok();
+        (vec![detail.as_ref().and_then(|a| a.thumbnail_path.clone())], detail.map(|a| a.name), None)
     };
-    let path = path.ok_or_else(|| SubsonicError::not_found("Pochette"))?;
+    let (before_search, after_search) = if title.is_some() { (paths[..3].to_vec(), paths[3..].to_vec()) } else { (paths, Vec::new()) };
+    let path = first_existing(before_search);
+    let path = if path.is_none() {
+        if let (Some(artist), Some(title)) = (artist.as_deref(), title.as_deref()) {
+            cached_track_cover(artist, title).await.or_else(|| first_existing(after_search))
+        } else { first_existing(after_search) }
+    } else { path };
+    let Some(path) = path else {
+        let artist = artist.clone();
+        let png = tokio::task::spawn_blocking(move || default_cover(artist.as_deref())).await.map_err(db)?;
+        return Ok(([(CONTENT_TYPE, "image/png"), (CACHE_CONTROL, "private, max-age=300")], png).into_response());
+    };
 
     // Une miniature suffit aux listes ; la taille d'origine au-delà de 300 px
     let small = params.number("size", 1000) <= 300;
@@ -530,6 +638,52 @@ async fn cover(state: &AppState, caller: &Caller, params: &Params) -> Result<Res
     let bytes = tokio::fs::read(&served).await.map_err(|_| SubsonicError::not_found("Pochette"))?;
     let mime = if served.to_ascii_lowercase().ends_with(".png") { "image/png" } else if served.to_ascii_lowercase().ends_with(".webp") { "image/webp" } else { "image/jpeg" };
     Ok(([(CONTENT_TYPE, mime), (CACHE_CONTROL, "private, max-age=604800")], bytes).into_response())
+}
+
+/// Respecte l'ordre des sources et ignore les chemins devenus absents.
+fn first_existing(paths: Vec<Option<String>>) -> Option<String> {
+    paths.into_iter().flatten().find(|p| std::path::Path::new(p).is_file())
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::*;
+
+    #[test]
+    fn cover_fallback_keeps_priority_and_skips_missing_files() {
+        let file = std::env::temp_dir().join(format!("cover-{}.png", uuid::Uuid::new_v4()));
+        std::fs::write(&file, b"image").unwrap();
+        let present = file.to_string_lossy().to_string();
+        assert_eq!(first_existing(vec![None, Some(format!("{present}.missing")), Some(present.clone())]), Some(present));
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn default_image_is_valid_png() {
+        let png = default_cover(Some("Élodie"));
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let image = image::load_from_memory(&png).unwrap();
+        assert_eq!((image.width(), image.height()), (600, 600));
+    }
+
+    #[test]
+    fn only_valid_empty_deezer_data_is_a_miss() {
+        assert_eq!(deezer_cover_result(&json!({"data": []})), Ok(None));
+        assert_eq!(deezer_cover_result(&json!({"error": {"code": 4}})), Err(()));
+        assert_eq!(deezer_cover_result(&json!({"data": "invalid"})), Err(()));
+        assert_eq!(deezer_cover_result(&json!({"data": [{}]})), Err(()));
+    }
+
+    #[test]
+    fn track_source_precedes_album_source() {
+        let track = std::env::temp_dir().join(format!("track-{}.jpg", uuid::Uuid::new_v4()));
+        let album = std::env::temp_dir().join(format!("album-{}.jpg", uuid::Uuid::new_v4()));
+        std::fs::write(&track, b"track").unwrap();
+        std::fs::write(&album, b"album").unwrap();
+        assert_eq!(first_existing(vec![Some(track.to_string_lossy().into_owned()), Some(album.to_string_lossy().into_owned())]), Some(track.to_string_lossy().into_owned()));
+        std::fs::remove_file(track).unwrap();
+        std::fs::remove_file(album).unwrap();
+    }
 }
 
 async fn dispatch(state: AppState, method: String, query: Option<String>, headers: HeaderMap, body: Bytes) -> Response {
