@@ -15,6 +15,7 @@ name: Image Docker
 
 on:
   push:
+    branches: [server]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -23,7 +24,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/rustmusic-server
+  IMAGE: ghcr.io/${{ github.repository_owner }}/waddevmusic-server
   OCI_TITLE: RustMusic Server
   OCI_DESCRIPTION: "Self-hosted audiophile music server: library, bit-perfect playback, lossless streaming with format negotiation, DSD and SACD ISO, DLNA, UPnP/Sonos/AirPlay, Subsonic API."
   OCI_URL: https://rustmusic.dev
