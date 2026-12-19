@@ -1,26 +1,26 @@
 <div align="center">
 
-# RustMusic
+# WaddevMusic
 
 **Lecteur de musique Hi-Res gratuit et open source pour Windows, macOS et Linux.**
 Lecture bit-perfect, DSD natif, une bibliothèque agréable à parcourir, sans compte, sans pub, sans traqueur.
 
-[![Dernière version](https://img.shields.io/github/v/release/larevuegeek/rustmusic-desktop?label=version&color=22c55e)](https://rustmusic.dev/downloads)
-[![Licence : GPL-3.0](https://img.shields.io/github/license/larevuegeek/rustmusic-desktop?label=licence&color=22c55e)](LICENSE)
-[![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%7C%20macOS%20%7C%20Linux-22c55e)](https://rustmusic.dev/downloads)
-[![Site](https://img.shields.io/badge/site-rustmusic.dev-22c55e)](https://rustmusic.dev)
+[![Dernière version](https://img.shields.io/github/v/release/7cf7231322/waddevmusic-desktop?label=version&color=22c55e)](https://github.com/7cf7231322/waddevmusic-desktop/releases)
+[![Licence : GPL-3.0](https://img.shields.io/github/license/7cf7231322/waddevmusic-desktop?label=licence&color=22c55e)](LICENSE)
+[![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%7C%20macOS%20%7C%20Linux-22c55e)](https://github.com/7cf7231322/waddevmusic-desktop/releases)
+[![Site](https://img.shields.io/badge/site-rustmusic.dev-22c55e)](https://github.com/7cf7231322/waddevmusic-desktop)
 
-[**Site**](https://rustmusic.dev) · [**Télécharger**](https://rustmusic.dev/downloads) · [**Documentation**](https://rustmusic.dev/docs) · [**Guides**](https://rustmusic.dev/guides) · [**Changelog**](CHANGELOG.md)
+[**Site**](https://github.com/7cf7231322/waddevmusic-desktop) · [**Télécharger**](https://github.com/7cf7231322/waddevmusic-desktop/releases) · [**Documentation**](https://github.com/7cf7231322/waddevmusic-desktop) · [**Guides**](https://github.com/7cf7231322/waddevmusic-desktop) · [**Changelog**](CHANGELOG.md)
 
 🇬🇧 [Read in English](README.md)
 
-<img src=".github/assets/home.webp" alt="Accueil de RustMusic : morceau en cours, file d’attente et mix générés depuis la bibliothèque" width="100%">
+<img src=".github/assets/home.webp" alt="Accueil de WaddevMusic : morceau en cours, file d’attente et mix générés depuis la bibliothèque" width="100%">
 
 </div>
 
 ---
 
-## Pourquoi RustMusic
+## Pourquoi WaddevMusic
 
 - **Sortie bit-perfect.** Le mode exclusif envoie vos fichiers au DAC sans les modifier, à leur fréquence d’origine : WASAPI exclusif sous Windows, accès direct ALSA sous Linux, « hog mode » CoreAudio sous macOS.
 - **DSD natif.** Les fichiers DSF et DFF partent vers votre DAC en DoP, qui les décode en natif, sans conversion en PCM.
@@ -79,7 +79,7 @@ Lecture bit-perfect, DSD natif, une bibliothèque agréable à parcourir, sans c
 
 ## Télécharger
 
-Téléchargez la dernière version sur **[rustmusic.dev/downloads](https://rustmusic.dev/downloads)** ou dans les [releases GitHub](https://github.com/larevuegeek/rustmusic-desktop/releases).
+Téléchargez la dernière version sur **[GitHub releases](https://github.com/7cf7231322/waddevmusic-desktop/releases)** ou dans les [releases GitHub](https://github.com/7cf7231322/waddevmusic-desktop/releases).
 
 | Système | Paquet |
 |---|---|
@@ -89,7 +89,7 @@ Téléchargez la dernière version sur **[rustmusic.dev/downloads](https://rustm
 
 Une version de compatibilité glibc 2.35 existe pour les distributions plus anciennes (Ubuntu 22.04, Debian 12).
 
-> Les installeurs ne sont pas signés par un certificat commercial : Windows SmartScreen et macOS Gatekeeper affichent donc un avertissement au premier lancement. Le [guide d’installation](https://rustmusic.dev/docs/installation) explique comment ouvrir l’app. Les mises à jour intégrées, elles, sont signées et vérifiées.
+> Les installeurs ne sont pas signés par un certificat commercial : Windows SmartScreen et macOS Gatekeeper affichent donc un avertissement au premier lancement. Le [guide d’installation](https://github.com/7cf7231322/waddevmusic-desktop) explique comment ouvrir l’app. Les mises à jour intégrées sont désactivées en attendant une clé de signature WaddevMusic.
 
 ## Compiler depuis les sources
 
@@ -123,7 +123,7 @@ Installez les [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/vis
 ### Compilation
 
 ```bash
-git clone https://github.com/larevuegeek/rustmusic-desktop.git
+git clone https://github.com/7cf7231322/waddevmusic-desktop.git
 cd rustmusic-desktop
 npm install
 npm run tauri build
@@ -161,10 +161,12 @@ rustmusic-desktop/
 
 ## Contribuer
 
-Les contributions sont les bienvenues. Lisez [CONTRIBUTING.md](CONTRIBUTING.md) pour le style de code, les conventions de commit et le processus de pull request. Pour signaler un bug ou proposer une fonctionnalité, [ouvrez une issue](https://github.com/larevuegeek/rustmusic-desktop/issues) ; pour une faille de sécurité, consultez [SECURITY.md](SECURITY.md).
+Les contributions sont les bienvenues. Lisez [CONTRIBUTING.md](CONTRIBUTING.md) pour le style de code, les conventions de commit et le processus de pull request. Pour signaler un bug ou proposer une fonctionnalité, [ouvrez une issue](https://github.com/7cf7231322/waddevmusic-desktop/issues) ; pour une faille de sécurité, consultez [SECURITY.md](SECURITY.md).
 
-Si RustMusic vous est utile, une ⭐ sur le dépôt aide d’autres personnes à le découvrir.
+Si WaddevMusic vous est utile, une ⭐ sur le dépôt aide d’autres personnes à le découvrir.
 
 ## Licence
 
-RustMusic est distribué sous [licence GNU General Public License v3.0](LICENSE).
+WaddevMusic est distribué sous [licence GNU General Public License v3.0](LICENSE).
+
+Basé sur RustMusic de larevuegeek. Les mentions de copyright originales et la licence GPL-3.0 sont conservées.

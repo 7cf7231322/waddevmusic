@@ -7,19 +7,19 @@
     "#lib": "./src/lib",
     "#lib/*": "./src/lib/*"
   },
-  "homepage": "https://rustmusic.dev",
+  "homepage": "https://github.com/7cf7231322/waddevmusic-desktop",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/larevuegeek/rustmusic-desktop.git"
+    "url": "git+https://github.com/7cf7231322/waddevmusic-desktop.git"
   },
   "bugs": {
-    "url": "https://github.com/larevuegeek/rustmusic-desktop/issues",
+    "url": "https://github.com/7cf7231322/waddevmusic-desktop/issues",
     "email": "contact@rustmusic.dev"
   },
   "author": {
     "name": "LaRevueGeeK",
     "email": "contact@rustmusic.dev",
-    "url": "https://rustmusic.dev"
+    "url": "https://github.com/7cf7231322/waddevmusic-desktop"
   },
   "keywords": [
     "music-player",

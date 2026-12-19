@@ -10,16 +10,13 @@
   import { checkForUpdate, downloadAndInstall } from "#lib/services/updater/updater.service";
   import { updateLabel } from "#lib/helper/updater/updateStatus";
   import { platformFeatures } from "#lib/stores/settings/platform.store";
-  import { SUPPORT_LINKS } from "#lib/config/support";
+
 
   let licenceOuverte = $state(false);
 
-  // Patreon d'abord : un soutien mensuel est ce qui fait durer le projet.
+  // Lien vers le dépôt du fork.
   const soutiens = $derived([
-    { href: SUPPORT_LINKS.patreon, icon: "simple-icons:patreon", label: $t("support.patreon"), principal: true },
-    { href: SUPPORT_LINKS.kofi, icon: "simple-icons:kofi", label: $t("support.kofi"), principal: false },
-    { href: SUPPORT_LINKS.paypal, icon: "simple-icons:paypal", label: $t("support.paypal"), principal: false },
-    { href: SUPPORT_LINKS.github, icon: "lucide:star", label: $t("support.star"), principal: false },
+    { href: "https://github.com/7cf7231322/waddevmusic-desktop", icon: "lucide:star", label: $t("support.star"), principal: false },
   ]);
 
   const etat = $derived($updaterState);
@@ -61,7 +58,7 @@
   <OptionBlock keywords="rustmusic version {$t('about.tagline')} {statut}" class="relative overflow-hidden flex items-center gap-5 p-6 max-sm:flex-col max-sm:items-start">
     <div class="pointer-events-none absolute -top-28 -right-20 w-72 h-72 rounded-full bg-(--rg-g) opacity-12 blur-[80px]" aria-hidden="true"></div>
     <div class="relative flex-1 min-w-0 leading-[1.2]">
-      <p class="text-[30px] font-extrabold tracking-[-0.02em] text-(--rg-tx)">Rust<span class="text-(--rg-gtx)">Music</span></p>
+      <p class="text-[30px] font-extrabold tracking-[-0.02em] text-(--rg-tx)">Waddev<span class="text-(--rg-gtx)">Music</span></p>
       <p class="mt-1.5 text-sm text-(--rg-mu)">{$t("about.tagline")}</p>
       <div class="mt-3.5 flex flex-wrap items-center gap-2">
         <Badge tone="green">v{__APP_VERSION__}</Badge>
@@ -70,10 +67,10 @@
       </div>
       <p class="mt-3.5 text-[13px] text-(--rg-mu)">
         {$t("about.developed_by")}
-        <a href="https://larevuegeek.fr" target="_blank" rel="noopener noreferrer" class="font-semibold text-(--rg-tx2) hover:text-(--rg-gtx) transition-colors">LaRevueGeeK</a>
+        <a href="https://github.com/larevuegeek/rustmusic-desktop" target="_blank" rel="noopener noreferrer" class="font-semibold text-(--rg-tx2) hover:text-(--rg-gtx) transition-colors">basé sur RustMusic de larevuegeek</a>
       </p>
     </div>
-    {#if !$platformFeatures.flatpak}
+    {#if false}
     <div class="relative">
       <GhostButton
         icon={installer ? "material-symbols:download-rounded" : "material-symbols:sync-rounded"}
@@ -89,11 +86,11 @@
 <!-- ─── Soutenir ─── -->
 <OptionGroup foldKey="support.about_title" title={$t("support.about_title")} hint={$t("support.about_hint")}>
   <OptionBlock
-    keywords="{$t('support.about_title')} patreon ko-fi paypal github don"
+    keywords="github WaddevMusic"
     class="relative overflow-hidden p-5"
   >
     <div class="pointer-events-none absolute -top-24 -right-16 w-60 h-60 rounded-full bg-amber-500 opacity-10 blur-[70px]" aria-hidden="true"></div>
-    <p class="relative text-[13px] leading-relaxed text-(--rg-mu) max-w-xl">{$t("support.about_text")}</p>
+    <p class="relative text-[13px] leading-relaxed text-(--rg-mu) max-w-xl">WaddevMusic est basé sur RustMusic de larevuegeek. Consultez le dépôt du projet.</p>
     <div class="relative mt-4 flex flex-wrap gap-2">
       {#each soutiens as lien (lien.href)}
         <a

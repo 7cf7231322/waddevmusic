@@ -153,7 +153,7 @@ impl Server {
     pub async fn cover_art(&self, id: &str, size: u32) -> Option<Vec<u8>> {
         let url = self.url("getCoverArt", &[("id", id), ("size", &size.to_string())]).ok()?;
         let resp = client().get(url).timeout(Duration::from_secs(20)).send().await.ok()?;
-        let is_image = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("image/"));
+        let is_image = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("image/") && !c.contains("svg"));
         if !resp.status().is_success() || !is_image {
             return None;
         }

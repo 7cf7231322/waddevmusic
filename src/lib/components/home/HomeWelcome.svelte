@@ -6,6 +6,8 @@ import { goto } from "$app/navigation";
 import { t } from "#lib/i18n";
 import { handleClickOpenDirectory } from "#lib/actions/player/PlayerAction";
 import { ONGLETS_BIBLIOTHEQUE } from "#lib/config/libraryTabs";
+import { popinStore } from "#lib/stores/ui/popin.store";
+import AddServerPopin from "#lib/components/mediaServer/AddServerPopin.svelte";
 
 const sections = ONGLETS_BIBLIOTHEQUE.filter((o) => o.key !== "playlists");
 
@@ -28,6 +30,10 @@ const etapes = [
     <p class="text-[16px] leading-relaxed text-(--rg-tx2) max-w-xl">{$t("home_welcome.desc")}</p>
 
     <div class="flex flex-wrap items-center gap-3 mt-3">
+      <button type="button" onclick={() => popinStore.open($t("servers.add"), AddServerPopin, { suggested: true }, { size: "lg", icon: "material-symbols:cloud-outline-rounded" })}
+              class="h-[52px] px-5 rounded-full cursor-pointer bg-(--rg-gbg) text-(--rg-gtx) font-semibold">
+        {$t("servers.add")} — WaddevMusic (music.waddev.fr)
+      </button>
       <button type="button" onclick={() => goto("/import")}
               class="cta h-[52px] px-[26px] rounded-full font-bold text-[17px] flex items-center gap-2.5 cursor-pointer
                      bg-(--rg-g) text-(--rg-on-g)">

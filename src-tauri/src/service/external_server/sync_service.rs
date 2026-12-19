@@ -81,7 +81,7 @@ fn as_analysis(path: String, song: &RemoteSong, thumbnail: Option<String>) -> Fi
         extension,
         size: song.size.unwrap_or(0),
         // L'empreinte tient lieu de date : inchangée, le morceau n'est pas réécrit.
-        file_modified: Some(song.fingerprint()),
+        file_modified: Some(format!("{}:{}", song.fingerprint(), thumbnail.as_deref().and_then(|p| Path::new(p).file_name()).and_then(|n| n.to_str()).unwrap_or(""))),
         audio_file,
         thumbnail_url: thumbnail,
     }
@@ -146,9 +146,9 @@ async fn run(pool: &SqlitePool, covers_dir: &Path, library_id: i64, token: &Task
     let total = songs.len();
     log::info!("☁️  {} : {total} morceaux sur le serveur", library.name);
 
-    let indexes = LibraryFilesRepository::indexed_by_path(pool, library_id).await.unwrap_or_default();
-    // Une pochette par album : Navidrome en donne une par morceau, identique.
+    // Une pochette par album quand elle existe ; les échecs sont retentés au prochain scan.
     let mut covers: HashMap<String, Option<String>> = HashMap::new();
+    let indexed = LibraryFilesRepository::indexed_by_path(pool, library_id).await.map_err(|e| e.to_string())?;
     let mut seen: HashSet<String> = HashSet::with_capacity(total);
     let (mut done, mut written, mut cancelled) = (0usize, 0usize, false);
     let mut last_emit: Option<Instant> = None;
@@ -163,11 +163,11 @@ async fn run(pool: &SqlitePool, covers_dir: &Path, library_id: i64, token: &Task
         for song in chunk {
             let path = song_path(server_id, song);
             seen.insert(path.clone());
-            let fingerprint = song.fingerprint();
-            if indexes.get(&path).is_some_and(|(_, m)| m.as_deref() == Some(fingerprint.as_str())) {
+            let prefix = format!("{}:", song.fingerprint());
+            if indexed.get(&path).and_then(|(_, modified)| modified.as_deref()).is_some_and(|modified| modified.strip_prefix(&prefix).is_some_and(|cover| !cover.is_empty())) {
                 continue;
             }
-            let key = song.album_id.clone().or_else(|| song.cover_art.clone()).unwrap_or_default();
+            let key = song.cover_art.clone().unwrap_or_else(|| song.id.clone());
             if !covers.contains_key(&key) {
                 let thumb = match song.cover_art.as_deref() {
                     Some(id) => fetch_cover(&server, id, covers_dir).await,
@@ -175,13 +175,26 @@ async fn run(pool: &SqlitePool, covers_dir: &Path, library_id: i64, token: &Task
                 };
                 covers.insert(key.clone(), thumb);
             }
-            pending.push(as_analysis(path, song, covers.get(&key).cloned().flatten()));
+            // Un album sans pochette peut tout de même avoir une image par piste.
+            let thumbnail = match covers.get(&key).cloned().flatten() {
+                Some(cover) => Some(cover),
+                None if song.cover_art.as_deref() != Some(song.id.as_str()) => {
+                    let song_key = song.id.clone();
+                    if !covers.contains_key(&song_key) {
+                        covers.insert(song_key.clone(), fetch_cover(&server, &song.id, covers_dir).await);
+                    }
+                    covers.get(&song_key).cloned().flatten()
+                }
+                None => None,
+            };
+            pending.push(as_analysis(path, song, thumbnail));
         }
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
         for analysis in pending {
             let name = analysis.filename.clone();
             match save_analysed_to_db(&mut tx, library_id, None, analysis).await {
-                Ok(_) => written += 1,
+                Ok(true) => written += 1,
+                Ok(false) => {},
                 Err(e) => log::warn!("☁️  Morceau ignoré ({name}) : {e}"),
             }
         }
@@ -219,6 +232,11 @@ async fn run(pool: &SqlitePool, covers_dir: &Path, library_id: i64, token: &Task
 
 async fn fetch_cover(server: &crate::core::remote::Backend, id: &str, covers_dir: &Path) -> Option<String> {
     let bytes = server.cover_art(id, 600).await?;
+    let raster = bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"))
+        || bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
+    if !raster { return None; }
     let dir = covers_dir.to_path_buf();
     tokio::task::spawn_blocking(move || thumbnail_saver(&dir, &bytes, false).ok()).await.ok().flatten()
 }
@@ -263,7 +281,7 @@ mod tests {
         assert_eq!(a.filename, "08 Get Lucky.flac");
         assert!(matches!(a.audio_file.audio_format, AudioFormat::FLAC));
         assert_eq!((a.audio_file.sample_rate, a.audio_file.bits_per_sample), (88200, 24));
-        assert_eq!(a.file_modified, Some(song.fingerprint()));
+        assert_eq!(a.file_modified, Some(format!("{}:", song.fingerprint())));
     }
 
     #[tokio::test]

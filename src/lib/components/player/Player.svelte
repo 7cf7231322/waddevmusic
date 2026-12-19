@@ -55,7 +55,8 @@ const enAttente = $derived(isPlaying && !!$player?.isPreparing);
 const duration = $derived($player?.duration ?? 0);
 const jsPosition = $derived($player?.jsPosition ?? 0);
 const jsPositionPercent = $derived(duration ? Math.min(100, Math.max(0, (jsPosition / duration) * 100)) : 0);
-const coverSrc = $derived(audioTags?.attached_images?.[0]?.image_src ?? "/images/no-cd.png");
+const coverSrc = $derived(audioTags?.attached_images?.[0]?.image_src ?? null);
+const artistInitial = $derived(Array.from(audioTags?.artist?.trim() || "?")[0].toUpperCase());
 
 const annee = $derived(audioTags?.year ? dateToYear(audioTags.year) : "");
 
@@ -208,7 +209,11 @@ const gros = "w-11 h-11 shrink-0 flex items-center justify-center rounded-full c
         {#if hasTrack}
           <div class="relative shrink-0">
             <div class="lecteur-pochette w-19 h-19 rounded-xl overflow-hidden">
-              <ImgZoom src={coverSrc} />
+              {#if coverSrc}
+                <ImgZoom src={coverSrc} />
+              {:else}
+                <div class="w-full h-full flex items-center justify-center bg-linear-to-br from-sky-700 via-indigo-600 to-violet-800 text-white text-3xl font-semibold" role="img" aria-label={audioTags?.artist ?? ""}>{artistInitial}</div>
+              {/if}
             </div>
             <!-- Pastille de lecture, détourée de la couleur du lecteur. -->
             {#if isPlaying}
@@ -296,7 +301,7 @@ const gros = "w-11 h-11 shrink-0 flex items-center justify-center rounded-full c
         <div class="flex items-center gap-3 w-full font-mono text-[11px] tabular-nums text-(--lc-mu)">
           <span class="min-w-9 text-right">{minutesSeconds(jsPosition)}</span>
           <div class="flex-1 min-w-0"><PlayerProgressBar position={jsPositionPercent} marks={duration ? listeChapitres.map((c) => (c.start / duration) * 100) : []} onseek={handleSeek} /></div>
-          <span class="min-w-9">{minutesSeconds(audioFile?.duration ?? 0)}</span>
+          <span class="min-w-9">{minutesSeconds(duration || audioFile?.duration || 0)}</span>
         </div>
       </div>
 

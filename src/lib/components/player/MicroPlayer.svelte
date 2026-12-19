@@ -18,7 +18,7 @@
   import { minutesSeconds } from "#lib/helper/tools/dateTools";
   import { exitMicroPlayer, exitMiniPlayer, miniPinned, toggleMiniPin, resizeMicroPlayer, endMicroResize, currentMicroSize } from "#lib/stores/ui/miniPlayer.store";
 
-  const NO_COVER = "/images/no-cd.png";
+  import CoverFallback from "./CoverFallback.svelte";
 
   // Linux : WebKitGTK garde le survol quand le pointeur quitte la fenêtre ; GTK signale la sortie.
   const gtkHover = detectOS() === "linux";
@@ -110,8 +110,7 @@
   onpointermove={onPointerMove}
   onwheel={onWheel}
 >
-  <img src={hasTrack && coverSrc ? coverSrc : NO_COVER} alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none"
-       onerror={(e) => ((e.currentTarget as HTMLImageElement).src = NO_COVER)} />
+  {#if hasTrack && coverSrc}<img src={coverSrc} alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" />{:else}<CoverFallback artist={$player?.audioFile?.tags?.artist ?? ""} class="absolute inset-0 w-full h-full text-3xl pointer-events-none" />{/if}
 
   <!-- Voile et commandes au survol ; au clavier seulement pour le focus : un bouton cliqué le garde -->
   <div class="absolute inset-0 flex flex-col opacity-0 {hoverShow} has-[:focus-visible]:opacity-100 transition-opacity duration-200

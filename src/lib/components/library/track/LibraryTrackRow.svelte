@@ -156,9 +156,9 @@ const ib = "w-8 h-8 shrink-0 flex items-center justify-center rounded-lg cursor-
                 {#if track.thumbnail_path}
                     <CoverImg path={track.thumbnail_path} alt="" size="1x" class="w-full h-full object-cover" />
                 {:else}
-                    <div class="w-full h-full flex items-center justify-center text-(--rg-mu2) shadow-[inset_0_0_0_1px_var(--rg-bd)]
-                                bg-[repeating-linear-gradient(135deg,var(--rg-s2)_0_6px,var(--rg-carte)_6px_12px)]">
-                        <Icon icon="material-symbols:image-search-rounded" width="16" />
+                    <div class="w-full h-full flex items-center justify-center text-white font-semibold text-lg bg-linear-to-br from-sky-700 via-indigo-600 to-violet-800"
+                         role="img" aria-label={track.artist ?? ''}>
+                        {Array.from(track.artist?.trim() || '?')[0].toUpperCase()}
                     </div>
                 {/if}
             </div>

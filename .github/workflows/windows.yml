@@ -1,0 +1,57 @@
+# Compile WaddevMusic pour Windows (installeur .exe NSIS + .msi) à chaque version ou à la demande.
+#
+#   À la demande : onglet Actions > « Windows » > Run workflow
+#   À chaque version : git tag v0.4.5 && git push origin v0.4.5
+#
+# Les installeurs ne sont pas signés (pas de certificat) : Windows SmartScreen affichera un avertissement.
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pour joindre les installeurs à la release d'une étiquette
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Dépendances du site
+        run: npm ci
+
+      - name: Compilation Tauri
+        run: npx tauri build
+
+      - name: Installeurs
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaddevMusic-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+
+      - name: Joindre à la release (étiquettes v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          draft: true

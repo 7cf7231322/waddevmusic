@@ -12,7 +12,7 @@ use crate::repository::artist::artist_repository::ArtistRepository;
 use crate::state::AppState;
 
 /// Wikimedia demande un client identifié ; aucune donnée personnelle.
-const USER_AGENT: &str = concat!("RustMusic/", env!("CARGO_PKG_VERSION"), " (https://rustmusic.dev)");
+const USER_AGENT: &str = concat!("RustMusic/", env!("CARGO_PKG_VERSION"), " (https://github.com/7cf7231322/waddevmusic-desktop)");
 
 #[derive(Debug, Serialize)]
 pub struct PortraitCandidate {

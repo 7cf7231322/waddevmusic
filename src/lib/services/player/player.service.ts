@@ -408,6 +408,7 @@ class PlayerService {
                     pathFile: track.path,
                     audioFile,
                     trackId: track.queueId,
+                    duration: audioFile.duration,
                     jsPosition: 0,
                     rustPosition: 0,
                     isPreparing: false,
@@ -470,7 +471,8 @@ class PlayerService {
                 status: "idle",
                 pathFile: track.path,
                 audioFile,
-                trackId: track.queueId
+                trackId: track.queueId,
+                duration: audioFile.duration
             });
 
         } catch (err) {
@@ -507,6 +509,7 @@ class PlayerService {
                 pathFile: track.path,
                 audioFile,
                 trackId: track.queueId,
+                duration: audioFile.duration,
                 isPreparing: true,
                 jsPosition: 0,
                 rustPosition: 0,
@@ -839,9 +842,14 @@ class PlayerService {
                 }
             }
 
+            const audioFile = get(player).audioFile;
+            const duree = get(player).pathFile?.startsWith('remote://') && audioFile?.duration &&
+                (!Number.isFinite(total) || total <= 0 || total < current ||
+                 Math.abs(total - audioFile.duration) > Math.max(5, audioFile.duration * 0.1))
+                ? audioFile.duration : total;
             player.update({
                 rustPosition: current,
-                duration: total
+                duration: duree
             });
 
             // ─── Où l'on en est, pour pouvoir y revenir ───
@@ -856,7 +864,7 @@ class PlayerService {
                     profilId: currentProfilId() ?? 0,
                     path: get(player).pathFile,
                     position: current,
-                    duration: total,
+                    duration: duree,
                 }).catch(() => {});
             }
 
@@ -870,7 +878,7 @@ class PlayerService {
             if (
                 p.pathFile &&
                 p.pathFile !== playCountedPath &&
-                current >= listenThreshold(total)
+                current >= listenThreshold(duree)
             ) {
                 playCountedPath = p.pathFile;
                 // Sans `await` : un compteur ne doit pas retarder le sondage de
@@ -881,7 +889,7 @@ class PlayerService {
                     .catch(e => console.error('Compteur d\'écoutes :', e));
             }
             // Suivi d'écoute : un seuil à part, celui de ListenBrainz et Last.fm.
-            if (p.pathFile && p.pathFile !== scrobbledPath && total > 30 && current >= scrobbleThreshold(total)) {
+            if (p.pathFile && p.pathFile !== scrobbledPath && duree > 30 && current >= scrobbleThreshold(duree)) {
                 scrobbledPath = p.pathFile;
                 const profilId = currentProfilId();
                 if (profilId != null) {

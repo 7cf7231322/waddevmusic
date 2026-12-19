@@ -26,7 +26,7 @@ pub fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
-            .user_agent(concat!("RustMusic/", env!("CARGO_PKG_VERSION"), " (+https://rustmusic.dev)"))
+            .user_agent(concat!("RustMusic/", env!("CARGO_PKG_VERSION"), " (+https://github.com/7cf7231322/waddevmusic-desktop)"))
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(45))
             .build()

@@ -1,3 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 256 256">
-  <path fill="#22c55e" d="M232 128v56a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24v-40a24 24 0 0 1 24-24h23.65A87.71 87.71 0 0 0 128.68 40H128a88 88 0 0 0-87.64 80H64a24 24 0 0 1 24 24v40a24 24 0 0 1-24 24H48a24 24 0 0 1-24-24v-56a104.11 104.11 0 0 1 177.89-73.34A103.4 103.4 0 0 1 232 128"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14231b"/>
+      <stop offset="1" stop-color="#070b09"/>
+    </linearGradient>
+    <linearGradient id="fg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#86efac"/>
+      <stop offset="1" stop-color="#16a34a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#22c55e" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#22c55e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="232" fill="url(#glow)"/>
+  <!-- W dessiné comme une onde sonore -->
+  <path d="M212 300 L362 716 L512 420 L662 716 L812 300" fill="none" stroke="url(#fg)" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- barres d'égaliseur sous le W -->
+  <g fill="#22c55e" opacity="0.9">
+    <rect x="300" y="824" width="36" height="64" rx="18"/>
+    <rect x="378" y="804" width="36" height="104" rx="18"/>
+    <rect x="456" y="784" width="36" height="144" rx="18" />
+    <rect x="532" y="784" width="36" height="144" rx="18"/>
+    <rect x="610" y="804" width="36" height="104" rx="18"/>
+    <rect x="688" y="824" width="36" height="64" rx="18"/>
+  </g>
 </svg>

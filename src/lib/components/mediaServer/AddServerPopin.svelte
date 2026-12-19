@@ -14,17 +14,19 @@
   import DlnaFolderPicker from "#lib/components/mediaServer/DlnaFolderPicker.svelte";
   import type { DlnaFound, ServerKind, ServerProbe } from "#lib/types/ui/mediaServer/MediaServer";
 
+  let { suggested = false }: { suggested?: boolean } = $props();
+
   let kind = $state<ServerKind>("subsonic");
   const jellyfin = $derived(kind === "jellyfin");
   const dlna = $derived(kind === "dlna");
-  let url = $state("");
+  let url = $state(suggested ? "https://music.waddev.fr" : "");
   let username = $state("");
   let password = $state("");
   let apiKey = $state("");
   let avecCle = $state(false);
 
   let probe = $state<ServerProbe | null>(null);
-  let name = $state("");
+  let name = $state(suggested ? "WaddevMusic" : "");
   let choisis = $state<string[]>([]);
   /** DLNA : dossiers cochés, pris n'importe où dans l'arborescence. */
   let dossiers = $state<{ id: string; name: string }[]>([]);
