@@ -5,20 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
+import fr.waddev.music.data.settings.EncryptedCredentialStore
+import fr.waddev.music.ui.AppNav
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { WaddevMusicApp() }
+        val store = EncryptedCredentialStore(this)
+        setContent { WaddevMusicApp(store) }
     }
 }
 
 @Composable
-private fun WaddevMusicApp() {
+private fun WaddevMusicApp(store: EncryptedCredentialStore) {
     MaterialTheme {
-        Surface { Text(stringResource(R.string.app_name)) }
+        Surface { AppNav(store) }
     }
 }

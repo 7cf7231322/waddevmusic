@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WaddevMusic</string>
+    <string name="login_title">Connexion</string>
+    <string name="server">Serveur</string>
+    <string name="username">Identifiant</string>
+    <string name="password">Mot de passe</string>
+    <string name="connect">Se connecter</string>
+    <string name="songs">Titres</string>
+    <string name="albums">Albums</string>
+    <string name="artists">Artistes</string>
+    <string name="playlists">Playlists</string>
+    <string name="search">Recherche</string>
+    <string name="unknown_artist">Artiste inconnu</string>
+    <string name="play_all">Tout lire</string>
 </resources>
