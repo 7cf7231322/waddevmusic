@@ -3,6 +3,7 @@ name: Android
 on:
   push:
     branches: [android]
+    paths-ignore: ['**.md', 'docs/**', '.github/assets/**', 'branding/**']
     tags: ['android-v*']
   workflow_dispatch:
 

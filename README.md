@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/waddevmusic-logo.png" alt="WaddevMusic" width="128"></p>
+
 # WaddevMusic pour Android
 
 Client Android natif pour la bibliothèque WaddevMusic, accessible par l’API Subsonic/OpenSubsonic. Le projet est basé sur l'écosystème RustMusic de larevuegeek.

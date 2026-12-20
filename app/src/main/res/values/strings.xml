@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WaddevMusic</string>
+    <string name="about">À propos</string>
     <string name="login_title">Connexion</string>
     <string name="server">Serveur</string>
     <string name="username">Identifiant</string>
