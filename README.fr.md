@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/assets/waddevmusic-logo.png" alt="WaddevMusic" width="128"></p>
+
 <div align="center">
 
 # WaddevMusic

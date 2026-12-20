@@ -251,7 +251,7 @@ const gros = "w-11 h-11 shrink-0 flex items-center justify-center rounded-full c
           </div>
         {:else}
           <div class="lecteur-pochette w-19 h-19 shrink-0 rounded-xl overflow-hidden">
-            <img src="/images/no-cd.png" alt="" class="w-full h-full object-cover" />
+            <img src="/images/waddevmusic-logo.svg" alt="" class="w-full h-full object-cover" />
           </div>
           <span class="text-sm text-(--lc-mu)">{$t("player.no_track")}</span>
         {/if}

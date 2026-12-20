@@ -55,8 +55,9 @@
 
 <!-- ─── Carte d'identité ─── -->
 <OptionGroup>
-  <OptionBlock keywords="rustmusic version {$t('about.tagline')} {statut}" class="relative overflow-hidden flex items-center gap-5 p-6 max-sm:flex-col max-sm:items-start">
+  <OptionBlock keywords="waddevmusic rustmusic version {$t('about.tagline')} {statut}" class="relative overflow-hidden flex items-center gap-5 p-6 max-sm:flex-col max-sm:items-start">
     <div class="pointer-events-none absolute -top-28 -right-20 w-72 h-72 rounded-full bg-(--rg-g) opacity-12 blur-[80px]" aria-hidden="true"></div>
+    <img src="/images/waddevmusic-logo.svg" alt="" width="64" height="64" class="relative shrink-0" />
     <div class="relative flex-1 min-w-0 leading-[1.2]">
       <p class="text-[30px] font-extrabold tracking-[-0.02em] text-(--rg-tx)">Waddev<span class="text-(--rg-gtx)">Music</span></p>
       <p class="mt-1.5 text-sm text-(--rg-mu)">{$t("about.tagline")}</p>

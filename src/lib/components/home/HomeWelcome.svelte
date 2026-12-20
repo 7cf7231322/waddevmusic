@@ -25,6 +25,10 @@ const etapes = [
   <DiscWatermark class="absolute -right-20 -bottom-28 w-[440px] h-[440px] max-md:hidden" />
 
   <div class="relative flex flex-col gap-4 max-w-2xl">
+    <div class="flex items-center gap-3">
+      <img src="/images/waddevmusic-logo.svg" alt="" width="48" height="48" />
+      <span class="text-2xl font-extrabold">WaddevMusic</span>
+    </div>
     <p class="text-[13px] font-semibold uppercase tracking-[0.08em] text-(--rg-gtx)">{$t("home_welcome.kicker")}</p>
     <h2 class="text-[36px] md:text-[44px] font-extrabold tracking-[-0.03em] leading-[1.05]">{$t("home_welcome.title")}</h2>
     <p class="text-[16px] leading-relaxed text-(--rg-tx2) max-w-xl">{$t("home_welcome.desc")}</p>

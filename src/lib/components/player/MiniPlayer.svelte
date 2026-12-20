@@ -229,7 +229,7 @@
         <RadioLogo path={$radioPlayer.logoPath} favicon={radio.favicon} icone={30} class="lecteur-pochette w-21 h-21 shrink-0 rounded-[10px]" />
       {:else}
       <div class="lecteur-pochette w-21 h-21 shrink-0 rounded-[10px] overflow-hidden">
-        {#if hasTrack && coverSrc}<img src={coverSrc} alt="" class="w-full h-full object-cover" />{:else}<CoverFallback artist={audioTags?.artist ?? ""} class="w-full h-full text-3xl" />{/if}
+        {#if !hasTrack}<img src="/images/waddevmusic-logo.svg" alt="" class="w-full h-full object-cover" />{:else if coverSrc}<img src={coverSrc} alt="" class="w-full h-full object-cover" />{:else}<CoverFallback artist={audioTags?.artist ?? ""} class="w-full h-full text-3xl" />{/if}
       </div>
       {/if}
       <div class="min-w-0 flex-1 flex flex-col gap-0.75">

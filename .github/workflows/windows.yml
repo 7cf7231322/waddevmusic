@@ -9,6 +9,7 @@ name: Windows
 on:
   push:
     branches: [desktop]
+    paths-ignore: ['**.md', 'docs/**', '.github/assets/**', 'branding/**']
     tags: ["v*"]
   workflow_dispatch:
 

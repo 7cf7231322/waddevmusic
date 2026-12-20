@@ -38,7 +38,7 @@
     }
     const s = actifs.find((x) => x.id === $currentSource);
     if (!s || !avecPlaylists(s)) return [];
-    return [surServeur(s), { key: `r${s.id}`, label: "RustMusic", icon: "material-symbols:hard-drive-outline", serverId: null, sourceId: s.id }];
+    return [surServeur(s), { key: `r${s.id}`, label: "WaddevMusic", icon: "material-symbols:hard-drive-outline", serverId: null, sourceId: s.id }];
   });
   let choix = $state<string | null>(null);
   const lieu = $derived(lieux.find((l) => l.key === choix) ?? lieux[0] ?? null);
