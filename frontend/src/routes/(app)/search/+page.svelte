@@ -168,7 +168,7 @@
   </div>
 {/snippet}
 
-<svelte:head><title>{query ? $t("search.query_quoted", { query }) : $t("search.label")}</title></svelte:head>
+<svelte:head><title>WaddevMusic</title></svelte:head>
 
 <div class="home-maquette flex flex-col h-full">
   <!-- ─── En-tête ─── -->

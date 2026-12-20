@@ -35,7 +35,7 @@
   const carte = "p-5 rounded-2xl bg-neutral-100/60 dark:bg-white/4 border border-neutral-200/50 dark:border-white/6";
 </script>
 
-<svelte:head><title>{$t("stats.title")}</title></svelte:head>
+<svelte:head><title>WaddevMusic</title></svelte:head>
 
 <div class="home-maquette py-6 px-4 md:px-10 h-full overflow-y-auto overscroll-contain scrollbar-app">
   <!-- En-tête -->

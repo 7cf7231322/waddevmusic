@@ -4,7 +4,7 @@
   import { t } from "$lib/i18n/i18n";
 </script>
 
-<svelte:head><title>{$t("feedback.title")}</title></svelte:head>
+<svelte:head><title>WaddevMusic</title></svelte:head>
 
 <div class="home-maquette h-full overflow-y-auto scrollbar-app py-6 px-4 md:px-10">
   <div class="max-w-4xl space-y-10">

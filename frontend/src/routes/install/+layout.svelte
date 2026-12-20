@@ -29,7 +29,7 @@
     {@render children()}
 
     <footer class="relative flex flex-wrap items-center justify-center gap-x-6 gap-y-1 pb-3 text-xs text-center text-neutral-500 dark:text-[#A3ACA7]">
-        <span>RustMusic Server · v{APP_VERSION} · GPL-3.0</span>
+        <span>WaddevMusic · v{APP_VERSION} · basé sur RustMusic Server (GPL-3.0)</span>
         <a
             href="https://rustmusic.dev"
             target="_blank"

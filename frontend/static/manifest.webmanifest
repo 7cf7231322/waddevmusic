@@ -1,6 +1,6 @@
 {
-  "name": "RustMusic",
-  "short_name": "RustMusic",
+  "name": "WaddevMusic",
+  "short_name": "WaddevMusic",
   "description": "Votre bibliothèque musicale, sans perte, depuis votre serveur.",
   "start_url": "/account",
   "scope": "/",

@@ -44,6 +44,6 @@
   >
     <Icon icon="lucide:server" width={12} />
 
-    RustMusic Server
+    WaddevMusic · basé sur RustMusic Server (GPL-3.0)
   </footer>
 </div>

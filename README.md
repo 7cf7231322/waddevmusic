@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/waddevmusic-logo.png" alt="WaddevMusic" width="128"></p>
+
 <p align="center">
   <img src="docs/images/banner.webp" alt="RustMusic Server: home screen on desktop and an album on mobile" width="100%">
 </p>

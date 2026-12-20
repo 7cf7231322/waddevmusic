@@ -29,7 +29,7 @@
   }
 </script>
 
-<svelte:head><title>{titre}</title></svelte:head>
+<svelte:head><title>WaddevMusic</title></svelte:head>
 
 <div class="flex-1 flex items-center justify-center p-6 bg-(--rg-bg) text-(--rg-tx)">
   <div class="w-full max-w-md flex flex-col items-center text-center gap-4 p-8 rounded-2xl border border-(--rg-bd) bg-(--rg-carte)

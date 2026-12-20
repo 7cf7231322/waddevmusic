@@ -16,6 +16,7 @@ name: Image Docker
 on:
   push:
     branches: [server]
+    paths-ignore: ['**.md', 'docs/**', '.github/assets/**', 'branding/**']
     tags: ["v*"]
   workflow_dispatch:
 

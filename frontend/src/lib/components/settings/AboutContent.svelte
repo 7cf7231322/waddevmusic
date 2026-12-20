@@ -81,6 +81,7 @@
     <div class="relative flex-1 min-w-0 leading-[1.2]">
       <p class="text-[30px] font-extrabold tracking-[-0.02em] text-(--rg-tx)">Rust<span class="text-(--rg-gtx)">Music</span> <span class="text-(--rg-mu) font-bold">Server</span></p>
       <p class="mt-1.5 text-sm text-(--rg-mu)">{$t("about.tagline")}</p>
+      <p class="mt-1.5 text-sm text-(--rg-mu)">WaddevMusic, basé sur RustMusic Server (GPL-3.0)</p>
       <div class="mt-3.5 flex flex-wrap items-center gap-2">
         <Badge tone="green">v{update?.current ?? APP_VERSION}</Badge>
         <Badge tone="amber">{$t("settings.beta_badge")}</Badge>
