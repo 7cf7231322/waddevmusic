@@ -1,5 +1,6 @@
 package fr.waddev.music.ui.search
 
+import fr.waddev.music.ui.player.LocalPlaybackController
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.waddev.music.R
 import fr.waddev.music.data.subsonic.SubsonicClient
+import fr.waddev.music.ui.common.SongRow
 
 @Composable
 fun SearchScreen(client: SubsonicClient) {
+    val playback = LocalPlaybackController.current
     val model: SearchViewModel = viewModel(factory = object : androidx.lifecycle.ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T = SearchViewModel(client) as T
@@ -39,7 +42,10 @@ fun SearchScreen(client: SubsonicClient) {
             is SearchState.Results -> LazyColumn {
                 items(current.value.artists) { Text(it.name, Modifier.padding(12.dp)) }
                 items(current.value.albums) { Text(it.name, Modifier.padding(12.dp)) }
-                items(current.value.songs) { Text(it.title, Modifier.padding(12.dp)) }
+                items(current.value.songs) { song ->
+                    val artwork = remember(song.id, song.coverArt) { song.coverArt?.let { client.coverUrl(it, 96).toString() } }
+                    SongRow(song, artwork) { playback.play(current.value.songs, current.value.songs.indexOf(song)) }
+                }
             }
             SearchState.Empty -> Unit
         }

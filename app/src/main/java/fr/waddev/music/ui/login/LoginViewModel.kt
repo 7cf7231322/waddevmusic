@@ -25,6 +25,8 @@ class LoginViewModel(
     private val mutableState = MutableStateFlow<LoginState>(LoginState.Idle)
     val state: StateFlow<LoginState> = mutableState
 
+    fun reset() { mutableState.value = LoginState.Idle }
+
     fun submit(url: String, user: String, password: String) {
         val raw = url.trim()
         val normalized = if (raw.contains("://")) raw else "https://$raw"

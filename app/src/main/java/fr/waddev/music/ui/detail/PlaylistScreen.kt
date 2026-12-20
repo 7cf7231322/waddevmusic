@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import fr.waddev.music.ui.player.LocalPlaybackController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -17,17 +18,20 @@ import androidx.compose.ui.unit.dp
 import fr.waddev.music.R
 import fr.waddev.music.data.SubsonicRepository
 import fr.waddev.music.data.subsonic.Song
-import fr.waddev.music.ui.common.formatDuration
+import fr.waddev.music.ui.common.SongRow
 
 @Composable
 fun PlaylistScreen(repository: SubsonicRepository, id: String, onBack: () -> Unit) {
+    val playback = LocalPlaybackController.current
     val songs = remember(id) { mutableStateOf<List<Song>>(emptyList()) }
     LaunchedEffect(id) { runCatching { repository.playlist(id) }.onSuccess { songs.value = it } }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Button(onClick = onBack) { Text("←") }
-        Button(onClick = {}, enabled = false) { Text(stringResource(R.string.play_all)) }
+        Button(onClick = { playback.play(songs.value) }, enabled = songs.value.isNotEmpty()) { Text(stringResource(R.string.play_all)) }
         LazyColumn { items(songs.value) { song ->
-            Text("${song.title} · ${formatDuration(song.duration)}", Modifier.padding(12.dp))
+            SongRow(song, repository.coverUrl(song.coverArt)) {
+                playback.play(songs.value, songs.value.indexOf(song))
+            }
         } }
     }
 }

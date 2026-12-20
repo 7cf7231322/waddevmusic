@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     branches: [android]
-    tags: ['v*']
+    tags: ['android-v*']
   workflow_dispatch:
 
 permissions:
@@ -28,18 +28,58 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
-      - name: Unit tests
-        run: gradle testDebugUnitTest
-      - name: Assemble debug APK
-        run: gradle assembleDebug
+      - name: Prepare release signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            {
+              printf 'ANDROID_KEYSTORE_PATH=%s\n' "$RUNNER_TEMP/release.jks"
+              printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$KEYSTORE_PASSWORD"
+              printf 'ANDROID_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+              printf 'ANDROID_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            echo 'Release signing secrets are required for Android tags.' >&2
+            exit 1
+          fi
+      - name: Test and assemble APKs
+        run: gradle testDebugUnitTest assembleDebug assembleRelease
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: WaddevMusic-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - name: Create draft release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaddevMusic-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+      - name: Publish Android release
+        if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" app/build/outputs/apk/debug/app-debug.apk --draft --title "${GITHUB_REF_NAME}" --notes "APK debug WaddevMusic"
+        shell: bash
+        run: |
+          set -euo pipefail
+          versionName="0.1.${GITHUB_RUN_NUMBER}"
+          apk="$RUNNER_TEMP/WaddevMusic-android-${versionName}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --title "WaddevMusic Android ${versionName}" --notes "APK de version signé WaddevMusic Android ${versionName}."
+          fi
+      - name: Remove temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/release.jks"

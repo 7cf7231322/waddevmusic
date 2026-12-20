@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val releaseSigningEnvironment = listOf("ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD").associateWith { System.getenv(it)?.takeIf(String::isNotBlank) }
+val hasReleaseSigning = releaseSigningEnvironment.values.all { it != null }
+
 android {
     namespace = "fr.waddev.music"
     compileSdk = 35
@@ -13,8 +18,25 @@ android {
         applicationId = "fr.waddev.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ciVersionCode
+        versionName = "0.1.$ciVersionCode"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(requireNotNull(releaseSigningEnvironment["ANDROID_KEYSTORE_PATH"]))
+                storePassword = releaseSigningEnvironment["ANDROID_KEYSTORE_PASSWORD"]
+                keyAlias = releaseSigningEnvironment["ANDROID_KEY_ALIAS"]
+                keyPassword = releaseSigningEnvironment["ANDROID_KEY_PASSWORD"]
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures {

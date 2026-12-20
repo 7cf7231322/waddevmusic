@@ -14,6 +14,12 @@ import fr.waddev.music.data.subsonic.SubsonicClient
 import kotlinx.coroutines.flow.Flow
 
 class SubsonicRepository(private val client: SubsonicClient) {
+    private val coverUrls = java.util.concurrent.ConcurrentHashMap<Pair<String, Int>, String>()
+    fun coverUrl(id: String?, size: Int = 96): String? =
+        id?.takeIf { it.isNotBlank() }?.let { key ->
+            coverUrls.getOrPut(key to size) { client.coverUrl(key, size).toString() }
+        }
+
     fun albumsPaged(): Flow<PagingData<Album>> = Pager(
         PagingConfig(pageSize = 50, initialLoadSize = 50, enablePlaceholders = false),
     ) { object : PagingSource<Int, Album>() {
