@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="WaddevMusic" width="128"></p>
+
 ﻿# WaddevMusic
 
 Un seul dépôt, une branche par composant :
