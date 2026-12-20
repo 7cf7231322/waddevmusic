@@ -193,8 +193,8 @@ async fn run(pool: &SqlitePool, covers_dir: &Path, library_id: i64, token: &Task
         for analysis in pending {
             let name = analysis.filename.clone();
             match save_analysed_to_db(&mut tx, library_id, None, analysis).await {
-                Ok(true) => written += 1,
-                Ok(false) => {},
+                Ok((_, true)) => written += 1,
+                Ok((_, false)) => {},
                 Err(e) => log::warn!("☁️  Morceau ignoré ({name}) : {e}"),
             }
         }
